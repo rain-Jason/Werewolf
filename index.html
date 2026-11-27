@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>狼人杀法官分配与记录器</title>
+    <!-- 引入样式 -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <h2>🐺 狼人杀法官分配与记录器</h2>
+
+    <div class="layout-container">
+        <!-- 左侧：发牌与配置区 -->
+        <div class="col-left">
+            <div class="card">
+                <label style="font-weight: bold; margin-bottom: 10px; display: block; color: #e67e22;">📌 快速预设板子:</label>
+                <select id="presetDropdown" class="preset-select" onchange="handlePresetChange()">
+                    <option value="">-- 请选择预设板子 --</option>
+                </select>
+                <hr style="border: 0; border-top: 1px solid #eee; margin: 15px 0;">
+                <div class="row">
+                    <label>🐺 狼人数:</label>
+                    <input type="number" id="wolfCount" min="0" max="4" value="0">
+                </div>
+                <div class="row">
+                    <label>🧑 平民数:</label>
+                    <input type="number" id="villagerCount" min="0" max="12" value="0">
+                </div>
+                <label style="font-weight: bold; margin-bottom: 6px; display: block; color: #2980b9;">👼 神职:</label>
+                <div class="gods-grid">
+                    <label><input type="checkbox" class="god-cb" value="预言家"> 预言家</label>
+                    <label><input type="checkbox" class="god-cb" value="女巫"> 女巫</label>
+                    <label><input type="checkbox" class="god-cb" value="守卫"> 守卫</label>
+                    <label><input type="checkbox" class="god-cb" value="猎人"> 猎人</label>
+                    <label><input type="checkbox" class="god-cb" value="愚者"> 愚者</label>
+                    <label><input type="checkbox" class="god-cb" value="骑士"> 骑士</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="奇迹商人"> 奇迹商人</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="魔镜少女"> 魔镜少女</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="摄梦人"> 摄梦人</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="灯影预言家"> 灯影预言家</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="守墓人"> 守墓人</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="觉醒骑士"> 觉醒骑士</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="觉醒守卫"> 觉醒守卫</label>
+                    <label class="role-god"><input type="checkbox" class="god-cb" value="觉醒摄梦人"> 觉醒摄梦人</label>
+                </div>
+                <label style="font-weight: bold; margin: 12px 0 6px 0; display: block; color: #c0392b;">🐺 大狼:</label>
+                <div class="gods-grid">
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="狼王"> 狼王</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="白狼王"> 白狼王</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="石像鬼"> 石像鬼</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="狼美人"> 狼美人</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="恶灵骑士"> 恶灵骑士</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="觉醒隐狼"> 觉醒隐狼</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="觉醒狼王"> 觉醒狼王</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="觉醒狼美人"> 觉醒狼美人</label>
+                    <label class="role-wolf"><input type="checkbox" class="god-cb" value="觉醒石像鬼"> 觉醒石像鬼</label>
+                </div>
+                <div id="custom-roles-container" class="gods-grid" style="margin-top: 10px; border-top: 1px dashed #ccc; padding-top: 10px; display: none;"></div>
+            </div>
+
+            <button class="btn-generate" onclick="generateRoles()">🎲 确认生成并开始记录</button>
+
+            <div id="result-box">
+                <h3 style="margin-top: 0; text-align: center; border-bottom: 2px solid #ecf0f1; padding-bottom: 10px;" id="result-title">上帝视角座位表</h3>
+                <div id="result-list"></div>
+            </div>
+        </div>
+
+        <!-- 右侧：游戏流程记事本 -->
+        <div class="col-right" id="tracker-col">
+            <div class="card" style="border: 2px solid #8e44ad;">
+                <div class="log-header">🌙 第 <span id="current-day-label">1</span> 天</div>
+                
+                <div id="tracker-day1" class="action-group" style="border-left-color: #f1c40f;">
+                    <span class="action-title">☀️ 第一天警长竞选</span>
+                    <div>警上(打勾):</div>
+                    <div id="sheriff-up" class="sheriff-grid" style="margin-bottom: 10px;"></div>
+                    <div>退水(打勾):</div>
+                    <div id="sheriff-down" class="sheriff-grid"></div>
+                </div>
+
+                <div id="game-status-box"></div>
+
+                <div id="tracker-night"></div>
+
+                <div class="action-group" style="border-left-color: #e67e22; margin-top: 15px;">
+                    <span class="action-title">☀️ 白天死亡/放逐</span>
+                    <div id="tracker-day-death" class="num-pad"></div>
+                </div>
+
+                <div id="fool-box"></div>
+
+                <button class="btn-next-day" onclick="advanceDay()">✅ 记录完毕，进入下一天</button>
+            </div>
+
+            <div id="history-log"></div>
+        </div>
+    </div>
+
+    <!-- 依次引入业务逻辑 JS，各司其职 -->
+    <script src="presets.js"></script>
+    <script src="tracker.js"></script>
+    <script src="assigner.js"></script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; margin: 0; background-color: #f7f7f7; color: #333; }
+h2 { text-align: center; color: #2c3e50; margin-bottom: 25px; }
+
+/* 左右自适应分栏 */
+.layout-container { display: flex; flex-wrap: wrap; gap: 20px; max-width: 1200px; margin: 0 auto; align-items: flex-start; }
+.col-left { flex: 1; min-width: 320px; max-width: 460px; margin: 0 auto; }
+.col-right { flex: 1.2; min-width: 320px; display: none; }
+
+.card { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); margin-bottom: 15px; }
+.row { margin-bottom: 12px; display: flex; align-items: center; }
+.row label { width: 80px; font-weight: bold; }
+input[type="number"] { width: 60px; padding: 5px; text-align: center; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
+.gods-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gods-grid label { font-weight: normal; display: flex; align-items: center; cursor: pointer; }
+/* 身份配色：神职蓝 / 狼队红 */
+.gods-grid label.role-god { color: #3498db; font-weight: bold; }
+.gods-grid label.role-wolf { color: #e74c3c; font-weight: bold; }
+
+.preset-select { width: 100%; padding: 10px 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 5px; background-color: #f8f9fa; color: #2c3e50; font-weight: bold; cursor: pointer; }
+.btn-generate { width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 17px; cursor: pointer; color: white; font-weight: bold; background-color: #27ae60; margin-bottom: 15px; }
+.btn-generate:active { opacity: 0.85; }
+
+/* ================== 【上帝视角座位表：极度紧凑版】 ================== */
+#result-box { 
+    display: none; 
+    background: #2c3e50; 
+    color: #ecf0f1; 
+    padding: 8px 12px; 
+    border-radius: 8px; 
+    /* 核心改动：不再撑满整栏，而是紧贴内容，红框彻底消失！ */
+    width: fit-content;     
+    min-width: 220px;       /* 刚好容纳 [号数 + 昵称 + 身份]，极度紧凑 */
+    margin: 0 auto;         /* 水平居中展示 */
+}
+
+#result-box h3 { 
+    margin: 2px 0 6px 0; 
+    padding-bottom: 4px; 
+    font-size: 14px; 
+    text-align: center;
+    border-bottom: 1px solid rgba(236, 240, 241, 0.2);
+}
+
+/* 行排版：左右紧凑对齐，间距收缩到极致 */
+.result-item { 
+    padding: 3px 0; 
+    border-bottom: 1px dashed rgba(127, 140, 141, 0.3); 
+    font-size: 15px; 
+    display: flex; 
+    align-items: center;
+    justify-content: space-between; 
+    gap: 12px;              /* 限制最大间距只有12px，坚决不留白 */
+}
+.result-item:last-child { border-bottom: none; }
+
+/* 昵称输入框：微调宽度，让截图看起来像一个整齐的Excel迷你表格 */
+.nick-input { 
+    font-size: 15px; 
+    font-family: inherit;
+    padding: 1px 5px; 
+    height: 22px;
+    line-height: 22px;
+    border: 1px solid #4a69bd; 
+    border-radius: 4px; 
+    background: #34495e; 
+    color: #fff; 
+    width: 90px;            /* 90px刚好能装下4-5个中文字，小巧精致 */
+    margin-left: 6px; 
+    outline: none; 
+}
+.nick-input::placeholder { color: #8fa0b3; font-size: 12px; }
+.nick-input:focus { border-color: #f39c12; background: #243342; }
+
+.highlight { color: #e74c3c; font-weight: bold; }
+.highlight-god { color: #3498db; font-weight: bold; }
+
+/* ================== 记事本排版样式 ================== */
+.log-header { font-size: 18px; font-weight: bold; border-bottom: 2px solid #eee; padding-bottom: 8px; margin-bottom: 12px; color: #8e44ad; }
+.action-group { margin-bottom: 12px; background: #f9f9f9; padding: 8px 10px; border-radius: 8px; border-left: 4px solid #ccc; }
+.action-title { font-weight: bold; margin-bottom: 6px; display: block; color: #2c3e50; font-size: 14px; }
+
+.num-pad { display: flex; flex-wrap: wrap; gap: 4px; }
+.btn-num { padding: 5px 10px; background: #fff; border: 1px solid #bdc3c7; border-radius: 4px; cursor: pointer; font-weight: bold; color: #2c3e50; font-size: 14px; }
+.btn-num.selected { background: #3498db; color: white; border-color: #3498db; }
+.btn-num:disabled { background: #ecf0f1; color: #bdc3c7; cursor: not-allowed; text-decoration: line-through; }
+.btn-num-empty { background: #ecf0f1; }
+
+.sheriff-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.sheriff-grid label { background: #fff; border: 1px solid #ccc; padding: 3px 8px; border-radius: 15px; cursor: pointer; font-size: 13px; }
+
+.btn-next-day { width: 100%; padding: 12px; background-color: #8e44ad; color: white; font-size: 16px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 8px; }
+
+#history-log { margin-top: 15px; }
+.history-card { background: #fff; border: 1px solid #e0e0e0; padding: 12px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; line-height: 1.5; }
+.history-card h4 { margin: 0 0 8px 0; color: #8e44ad; border-bottom: 1px solid #eee; padding-bottom: 4px; font-size: 14px; }
+
+.btn-mini-add { background: #8e44ad; color: white; border: none; padding: 3px 6px; border-radius: 4px; font-size: 11px; cursor: pointer; }
+.btn-del { background: #e74c3c; color: white; border: none; border-radius: 4px; padding: 2px 6px; cursor: pointer; font-weight: bold; font-size: 11px; }
+.custom-row { display: flex; gap: 5px; margin-top: 6px; align-items: center; }
+.custom-select { padding: 4px; border-radius: 4px; border: 1px solid #ccc; font-size: 12px; }
+.custom-input { flex: 1; padding: 4px; border-radius: 4px; border: 1px solid #ccc; font-size: 12px; }
+
+.vote-row { background: #fff; border: 1px dashed #bdc3c7; border-radius: 6px; padding: 6px; margin-top: 6px; }
+.voters-box { display: flex; flex-wrap: wrap; gap: 5px; font-size: 12px; margin-top: 4px; }
+.voters-box label { background: #f1f2f6; padding: 2px 5px; border-radius: 3px; cursor: pointer; }
+#btn-witch-heal.selected { background-color: #e67e22 !important; color: white !important; border-color: #d35400 !important; }
+/* ================== 【新增】平票PK面板 ================== */
+.pk-panel { margin-top: 12px; padding: 8px 10px; background: #fff5f5; border: 1px solid #f5b7b1; border-radius: 8px; }
+.pk-panel .action-title { color: #c0392b; }
+.pk-hint { font-size: 12px; color: #7f8c8d; margin-bottom: 6px; }
+.pk-hint span { color: #c0392b; font-weight: bold; }
+.pk-status { margin-top: 6px; font-size: 12px; min-height: 16px; line-height: 1.4; }
+.vote-row.pk-row { border: 1px solid #e74c3c; background: #fffafa; }
+.vote-row.pk-row .voters-box label { background: #fdecea; }
+
+/* ================== 【新增】局势结算面板（屠边 / 屠城） ================== */
+.status-panel { background: #eef2f7; position: relative; }
+.status-panel .action-title { margin-bottom: 4px; }
+.status-end { animation: status-flash 1.2s ease-in-out infinite alternate; }
+@keyframes status-flash {
+    from { box-shadow: 0 0 0 0 rgba(192, 57, 43, 0); }
+    to   { box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.25); }
+}
+
+/* ================== 【新增】扩展身份面板 ================== */
+.gift-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-gift { padding: 5px 10px; background: #fff; border: 1px solid #bdc3c7; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: bold; color: #2c3e50; }
+.btn-gift.selected { background: #f39c12; color: #fff; border-color: #e67e22; }
+
+.btn-knight-res { padding: 5px 10px; border-radius: 4px; border: 1px solid #ccc; cursor: pointer; display: none; font-weight: bold; font-size: 13px; }
+.btn-knight-res.active-win { background: #2980b9; color: #fff; border-color: #2471a3; display: inline-block; }
+.btn-knight-res.active-lose { background: #c0392b; color: #fff; border-color: #a93226; display: inline-block; }
+.btn-knight-res:disabled { opacity: 0.3; cursor: not-allowed; }
