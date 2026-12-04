@@ -1,6 +1,3 @@
-# AI agent local memory / tool state
-.workbuddy/
-
 # Node / dependencies
 node_modules/
 
