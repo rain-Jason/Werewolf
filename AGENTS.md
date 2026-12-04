@@ -1,72 +1,81 @@
 # 狼人杀身份分配器与法官记录器 — 项目指南
 
-纯前端（HTML/CSS/原生 JS，无构建步骤）的狼人杀发牌与法官上帝视角记录工具，支持多种标准及进阶板子（含觉醒系列、假面舞会、风声谍影等）。
+纯前端（HTML/CSS/原生 JS，无构建步骤）的狼人杀发牌与法官上帝视角记录工具，支持 1–12 人标准及进阶板子（觉醒系列、假面舞会、风声谍影等）。
 
-## 文件地图
+## 文件地图与模块定位
 
-| 文件 | 行数 | 职责 |
+| 文件 | 行数 | 核心职责 |
 |---|---|---|
-| `index.html` | ~107 | 页面骨架、身份勾选区（`👼 神职` `role-god` / `🐺 大狼` `role-wolf`）、静态容器（`#game-status-box`、`#shoot-panels-box`、`#fool-box` 等） |
-| `style.css` | ~133 | 全局样式、配色（`.role-god` 蓝 / `.role-wolf` 红）、号码盘与提示样式 |
-| `presets.js` | ~113 | 板子预设（含 `desc`、角色列表、可选 `winMode` 覆写） |
-| `assigner.js` | ~104 | 预设切换、重复身份 `data-count` 展开、洗牌发牌，唯一开局入口调用 `initTracker(n, playerMap, winMode)` |
-| `tracker.js` | ~5050 | **核心引擎**：`gameState` 状态机、夜间/白天面板渲染、自动倒牌与联动结算、投票/PK、胜负判定、完整复盘 |
-| `smoke-test.js` | ~4350 | jsdom 自动化回归测试（48 个场景、900+ 断言），每次改动后必跑 |
+| `index.html` | 107 | 左侧配置区（23 个静态 `.god-cb` + 动态 `#custom-roles-container`）、右侧外层静态容器（`#game-status-box`、`#tracker-night`、`#tracker-day-death`、`#fool-box`、`#history-log`） |
+| `style.css` | 133 | 布局、配色（神职蓝 `.role-god` / 大狼红 `.role-wolf`）、号码盘、PK 面板与结算闪烁样式 |
+| `presets.js` | 113 | `gamePresets`（共 22 个预设，下标 `0..21`；仅 `[21]` 风声谍影显式带 `winMode: "屠城"`） |
+| `assigner.js` | 104 | 预设载入（`handlePresetChange` 动态生成预设专属角色并写 `data-count`）、洗牌发牌（`generateRoles`，唯一新局入口调 `initTracker(n, playerMap, presetWinMode)`） |
+| `tracker.js` | 5051 | **核心引擎**：`gameState` 状态机、面板渲染、自动倒牌与联动结算、投票/PK、胜负判定、35 桶完整复盘 |
+| `smoke-test.js` | 4351 | jsdom 自动化回归测试（50 个 `scenarios.push` 块，每次随机发牌跑 ~898–910 条断言），改动必跑 |
 
-## 运行测试与调试
+### `tracker.js` 快速行号索引（直接按行读取，免全文件搜索）
+- **L1–116**：死因常量（`CAUSE_TEXT` / `SHOOTABLE_CAUSES`）、身份与查验判定函数（`roleTextOf` / `isWolfRole` / `effectiveRoleOf` / `checkRoleOf` / `seerVerdict` / `lampVerdict` / `graveCampLabel`）
+- **L118–408**：`initTracker()` 与 `gameState` 完整字段定义
+- **L410–560**：存活/投票资格计算、号码盘与输入区快照还原（`snapshotNumPads` / `snapshotInputRegions`）
+- **L562–1191**：`renderTrackerUI(freshStart)` 主渲染（含内嵌常驻槽 `#lucky-slot`、`#bear-panel`、`#white-cat-panel`、`#hw-white-cat-panel`、`#shoot-panels-box`、`#badge-flow-box`、`#pufferfish-panel`、`#hw-pufferfish-panel`）
+- **L1194–1489**：白猫、河豚、隐狼·河豚局部刷新与翻牌/撤回逻辑
+- **L1500–2099**：死亡盘（`toggleDeathBtn` / `clearDeathBtns`）、`updateDaytimeLinks`、警长竞选与放逐投票/平票 PK、`applyExileResult` / `clearAutoExileResult`
+- **L2101–2760**：`advanceDay()` 完整复盘（35 桶组装）与换天状态重置
+- **L2762–3248**：号码盘生成器（`createNumPad*`）、统一点击分发 `selectBtn()`、女巫解药 `toggleWitchHeal()`
+- **L3250–3627**：奇迹商人/幸运儿（`updateLuckySlot`）、**夜晚自动倒牌核心 `recalcAutoNightDeaths()`**、摄梦提示
+- **L3629–3884**：翻牌开枪（`shooterSeats` / `buildShootPanels` / `resolveShot`）、胜负结算（`winMode` / `currentDeadSet` / `campOf` / `evaluateGame`）
+- **L3886–4308**：觉醒隐狼带刀与模仿体系（`applyMimic` / `buildMimicSkillUI`）、风声谍影（卡刀 `syncFengshengKnife`、白猫、隐狼白猫、熊 `bearRoars`、孤独少女）
+- **L4310–5051**：骑士决斗、愚者免死、通用白天出局 `markDayDeath`、石像鬼/假面/舞者、觉醒石像鬼/风声多选转化、白狼王自爆、觉醒骑士决斗、狼美人殉情、觉醒狼美人替代（`syncAwakenBeautyDay`）、自定义技能行
+
+## 运行测试
 
 ```powershell
-# PowerShell 运行全量回归测试（需 jsdom；路径含中文，smoke-test.js 内部用 path.join(__dirname, 'index.html')）
 $env:NODE_PATH = "C:\Users\Rain_Jason\.workbuddy\binaries\node\workspace\node_modules"
 node smoke-test.js
 ```
 
-- 如本机没有上述 `NODE_PATH`，可在项目外或临时目录 `npm install jsdom` 后指向其 `node_modules`（项目不提交 `node_modules/`）。
-- PowerShell 控制台若中文乱码，可管道到 `Out-File -Encoding utf8` 查看。
-- 每次运行为**随机座次**，通过数在 ~896–906 间微幅波动属正常，但**失败数必须为 0**；重大改动建议连续跑 3 轮随机座次验证。
+- 无上述 `NODE_PATH` 时可在项目外或临时目录安装 `jsdom` 后指向其 `node_modules`（仓库不提交 `node_modules/`）。
+- 每次随机洗牌，通过数在 **898–910** 间微幅波动属正常，**失败数必须为 0**；改核心联动建议串行跑 3 轮。
 
 ## 核心架构不变量（改代码前必看）
 
-### 1. 身份识别与阵营口径（严禁混用）
-- **狼阵营判定**：一律用 `isWolfRole(role)`，**不要**用 `role.includes('狼')`（石像鬼、恶灵骑士、假面不含“狼”字）。
-- **座位查找**：凡可能被其他角色名包含的身份，必须用精确匹配 `findSeat(name, true)`（如 `守卫` / `预言家` / `摄梦人` / `骑士` / `狼王` / `狼美人` / `愚者`）。
-- **不入狼刀序列的狼**：觉醒隐狼、石像鬼、假面、转化者在初始化时剔除出 `wolfSeats`；其它狼全出局（换天进 `deadHistory`）后由对应 `sync*Armed()` / `syncHiddenWolfAwake()` / `syncFengshengKnife()` 自动并入。
-- **四套身份/阵营函数各司其职**：
-  - `roleTextOf(seat)`：原始底牌（模仿取目标、阵营底层）。
-  - `effectiveRoleOf(seat)`：对外呈现身份（隐狼模仿后显示模仿身份；转化者显示「转化者」；用于查杀/骑士决斗/商人弹死）。
-  - `checkRoleOf(seat)`：魔镜少女与隐狼·查验专用（隐狼显示模仿身份；**转化者显示真实底牌**，不显示「转化者」）。
-  - `campOf(seat)`：胜负与计数阵营，返回 `'wolf' | 'god' | 'villager'`（灯影预言家算 `villager`；转化者算 `wolf`；孤独少女未转化算 `villager`、被转化算 `wolf`）。
-  - 特化口径：熊咆哮用 `bearSeesAsWolf(seat)`（隐狼模仿好人不咆哮）；舞者共舞用 `masqueradeCampOf(seat)`（两阵营 `'wolf' | 'good'`，受面具翻转）。
+### 1. 身份识别、板子门控与阵营口径
+- **狼阵营判定**：一律用 `isWolfRole(r)`（显式包含 `石像鬼`、`恶灵骑士`、`觉醒石像鬼`、`转化者`、`假面`），严禁用 `r.includes('狼')`。
+- **精确座位查找**：易被包含命中的角色必须用 `findSeat(name, true)`（`守卫`、`预言家`、`摄梦人`、`骑士`、`愚者`、`石像鬼`、`白狼王`、`狼美人` 等）；普狼生成名为 `狼1`、`狼2`（非 `狼人`）。
+- **静态 vs 预设动态身份**：`舞者`、`假面`、`熊`、`河豚`、`白猫`、`孤独少女` 不在 `index.html` 静态复选框中，仅由 `presets.js` 经 `handlePresetChange()` 动态生成到 `#custom-roles-container`。
+- **风声板子门控**：`isFengshengBoard()` 判据为 `awakenGargoyleSeats.length >= 2`。**孤独少女、熊、白猫、河豚面板及河豚禁自投均受 `isFengshengBoard()` 门控**。
+- **初始不入 `wolfSeats` 的狼**：觉醒隐狼、石像鬼、假面、转化者初始不进 `wolfSeats`；其余狼全进 `deadHistory` 后由对应 `sync*Armed()` / `syncHiddenWolfAwake()` / `syncFengshengKnife()` 并入。
+- **四套身份/阵营口径**：
+  - `roleTextOf(seat)`：原始底牌。
+  - `effectiveRoleOf(seat)`：对外呈现身份（隐狼模仿后返回模仿身份；单/多转化者返回 `'转化者'`；用于查杀/决斗/商人弹死）。
+  - `checkRoleOf(seat)`：魔镜少女与隐狼·查验专用（隐狼返回模仿身份；**转化者返回真实底牌**）。
+  - `campOf(seat)`：胜负计数阵营 `'wolf' | 'god' | 'villager'`（灯影算 `villager`；转化者算 `wolf`；孤独少女未转化算 `villager`、被转化算 `wolf`）。特化口径：熊咆哮用 `bearSeesAsWolf(seat)`；舞者共舞用 `masqueradeCampOf(seat)`（`'wolf' | 'good'`，受面具翻转）。
 
 ### 2. 死因与免疫分层
 - **死因优先级**：`deathCauseOf(seat)` 按 `dayCause > deathCause > nightCause > 'manual'` 读取。
-- **可开枪死因（`SHOOTABLE_CAUSES`）**：`knife`、`milk`（奶穿）、`exile`、`duel`、`gun`（允许连环枪）、`blast`（被白狼王带走）、`manual`。
-- **不可开枪死因（`NO_GUN_CAUSES`）**：`poison`、`dream`、`dreamword`、`merchant`、`selfBlast`、`reflect`、`lover`、`replace`、`dance`、`pufferfish`。
-- **免疫四层（严禁合并为一锅）**：
-  1. `isAbsolutelyImmune(seat)`（觉醒守卫）：**先结算死亡、再结算盾**；只保被守护者本人，不保决斗他的骑士；白天可在放逐框勾选记录但不出局。
-  2. `nightImmune(seat)`（摄梦人梦游者、觉醒摄梦人梦语者、觉醒守护）：免疫刀与毒。
-  3. `knifeImmune(seat)`（守卫、隐狼·守卫、幸运儿守护礼物、舞者参舞三人）：**只挡狼刀、不挡毒**；守卫/隐狼守卫 + 女巫解药 = **奶穿**（`milk`，可开枪）。
-  4. `poisonImmune(seat)`（舞者、假面）：免疫女巫毒药。
-- **夜晚自动倒牌结算顺序**（`recalcAutoNightDeaths`）：伤害与免疫 → 恶灵骑士反弹 → 摄梦人陪葬 → 狼美人殉情 → 觉醒狼美人替代 → 觉醒守卫剔除。增量同步区分 `autoNightDeaths` 与 `manualNightDeaths`，**不覆盖法官手动勾选**。
+- **开枪判定唯一白名单**：`canShoot(seat)` 只查 `SHOOTABLE_CAUSES`（7 种：`knife`、`exile`、`duel`、`manual`、`gun`、`milk`、`blast`）；其余 10 种死因（`poison`、`dream`、`dreamword`、`merchant`、`selfBlast`、`reflect`、`lover`、`replace`、`dance`、`pufferfish`）均不可开枪（注：代码未引用 `NO_GUN_CAUSES` 常量）。
+- **免疫四层（严禁混用）**：
+  1. `isAbsolutelyImmune`（觉醒守卫）：**先结算死亡、再结算盾**；只保被守护者本人，不保决斗他的骑士；白天可在放逐框勾选记录但不出局。
+  2. `nightImmune`（真/隐狼摄梦人的梦游者、觉醒摄梦人的梦语者、觉醒守护）：免疫刀与毒。
+  3. `knifeImmune`（守卫、隐狼·守卫、幸运儿守护礼物、舞者参舞三人）：**只挡狼刀、不挡毒**；守卫/隐狼守卫 + 女巫解药 = **奶穿**（`milk`，可开枪）。
+  4. `poisonImmune`（舞者、假面）：免疫一切毒药。
+- **`recalcAutoNightDeaths()` 精确 9 步顺序**：
+  刀/毒与毒反弹 → 恶灵骑士查验反弹 → 商人赐狼弹死 → 摄梦人陪葬与连梦出局 → 狼美人殉情 → 觉醒狼美人替代（被盾抵消置 `voided`） → 觉醒摄梦人梦语出局 → 舞者共舞少数方死亡 → **觉醒守卫最终剔除**。增量同步区分 `autoNightDeaths` 与 `manualNightDeaths`，绝不覆盖法官手勾项。
 
 ### 3. 渲染、快照与状态同步铁律
-- **优先局部刷新**：同天内尽量局部刷新面板（`refreshShootPanels`、`refreshFoolPanel`、`refreshWhiteCatPanel`、`refreshBearPanel`、`refreshPufferfishPanel`、`refreshHwPufferfishPanel`、`refreshDaySkillPads`、`updateLuckySlot`），避免无谓整页重绘。
-- **严禁循环递归**：`renderTrackerUI()` 末尾会调 `recalcAutoNightDeaths()`，因此 `recalcAutoNightDeaths()` 内部**禁止**再调 `renderTrackerUI()`（否则栈溢出）。
-- **快照与新局逃逸口**：`renderTrackerUI(freshStart)` 默认在重绘前快照号码盘与输入区（`snapshotNumPads` / `snapshotInputRegions`）并在画完后还原；**只有 `initTracker()` 传 `freshStart=true` 跳过快照**。`advanceDay()` 换天前必须先清空 DOM 残留再重绘。非 `.num-pad` 控件（如 `btn-witch-heal`）需用 `gameState` 字段（`witchHealActive`）持久化跨重绘状态。
-- **出局名单变动联动**：任何改动出局名单的入口（`toggleDeathBtn`、`clearDeathBtns`、`applyExileResult`、`markDayDeath`、`resolveShot`、`recalcAutoNightDeaths`）必须同步刷新结算面板、枪面板、愚者/白猫/狼美人/觉醒狼美人/白狼王等联动状态。
-- **多目标标记**：`applyExileResult()` 会先 `clearAutoExileResult()`（跳过 `dayCause==='gun'`），一次标记多人（自爆、觉醒骑士、河豚带走等）须用 `markDayDeath(seat, cause)` 或直接写 `todayExilePicks` + `dayCause`，不要连续调 `applyExileResult()`。
-- **复盘分桶与防重复**：`advanceDay()` 用 `S(bucket, html)` 按面板顺序拼接「完整复盘」；一次性事件必须带 `*Day === gameState.day` 时间戳，避免后续天数重复输出。
-- **文本读取**：一律用 `textContent` / `option.text`，禁止 `innerText`（jsdom 不支持）。
+- **严禁循环递归**：`renderTrackerUI()` 末尾会调 `recalcAutoNightDeaths()`，故 `recalcAutoNightDeaths()` 内**严禁**再调 `renderTrackerUI()`，只能调局部刷新函数。
+- **快照与新局逃逸口**：`renderTrackerUI(freshStart)` 重绘前快照 `.num-pad` 与投票/警上/自定义行（`<select>` 按值存，禁存 `innerHTML`）；**仅 `initTracker()` 传 `freshStart=true` 跳过快照**。`advanceDay()` 换天必须在调 `renderTrackerUI()` 前主动清空旧 DOM 残留。独立按钮（如 `btn-witch-heal`）须靠 `gameState` 字段（`witchHealActive`）跨重绘持久化。
+- **出局变动全入口联动**：改动出局名单的入口（`toggleDeathBtn`、`clearDeathBtns`、`applyExileResult`、`markDayDeath`、`resolveShot`、`recalcAutoNightDeaths`）必须同步刷新结算、枪面板、愚者/白猫/狼美人/觉醒狼美人/白天技能盘。
+- **多目标白天出局**：`applyExileResult()` 会先 `clearAutoExileResult()`（仅保留 `dayCause==='gun'`），一次标记多人必须用 `markDayDeath(seat, cause)` 或直接写 `todayExilePicks` + `dayCause`。
+- **文本读取与样式断言**：禁用 `innerText`（用 `textContent` / `option.text`）；静态小灰字内联样式须写紧凑无空格 `color:#7f8c8d; font-size:12px;`（`smoke-test.js` 精确匹配 `'font-size:12px'`）。
 
-## UI 与交互约定
+## UI 红线与勿动约定
 
-- **身份配色**：原 6 神职（预言家/女巫/守卫/猎人/愚者/骑士）无色；新增神职蓝 `.role-god`，大狼红 `.role-wolf`。
-- **提示文案**：静态提示统一小灰字 `color:#7f8c8d; font-size:12px;`；面板说明**优先 1 行、最多 2 行**；具体查验结果保持 14px 黑/彩色字。
-- **防误触与退路**：一次性技能在**当天内可改/点【空】反悔，跨天（`advanceDay`）后固化锁定**；号码盘不应陷入“全灰且无【空】退路”的死锁（已永久用尽的技能除外）。
-- **勿擅自改动**：`presets.js` 中第 16 项 `desc` 保持「觉醒骑士」不动；骑士决斗成功仍保留白天放逐投票区；觉醒骑士戳中狼后决斗盘保持可点不置灰。
+- 原 6 神职（预言家/女巫/守卫/猎人/愚者/骑士）无色；扩展神职蓝 `.role-god`，大狼红 `.role-wolf`。
+- 静态提示统一 12px 小灰字，优先 1 行、最多 2 行；一次性技能当天可改/点【空】反悔，跨天固化锁定。
+- **勿擅自改**：`gamePresets[16]`（10人局 `desc: "觉醒骑士"`）保持原名不动；骑士决斗成功仍保留白天放逐区；觉醒骑士戳中狼后决斗盘保持可点不置灰。
 
-## 按需加载的专业知识（Skills）
+## 按需加载的 Workspace Skills
 
-遇到以下场景时，请激活对应的 Workspace Skill 获取完整细节：
-- **修改角色技能、结算联动、板子规则或查核未确认边界** → 读取 `.agents/skills/werewolf-rules/SKILL.md`
-- **调试 bug、排查测试失败、修改面板文案或新增回归用例** → 读取 `.agents/skills/werewolf-debugging/SKILL.md`
+- **查核角色规则、板子联动、复盘分桶或未确认边界** → 读取 `.agents/skills/werewolf-rules/SKILL.md`
+- **运行/编写 `smoke-test.js`、排查 bug、核对文案/DOM 断言红线** → 读取 `.agents/skills/werewolf-debugging/SKILL.md`
