@@ -6,26 +6,17 @@
 
 | 文件 | 行数 | 核心职责 |
 |---|---|---|
-| `index.html` | 107 | 左侧配置区（23 个静态 `.god-cb` + 动态 `#custom-roles-container`）、右侧外层静态容器（`#game-status-box`、`#tracker-night`、`#tracker-day-death`、`#fool-box`、`#history-log`） |
+| `index.html` | 112 | 左侧配置区（23 个静态 `.god-cb` + 动态 `#custom-roles-container`）、右侧外层静态容器（`#game-status-box`、`#tracker-night`、`#tracker-day-death`、`#fool-box`、`#history-log`）；按序引入 `js/*.js` |
 | `style.css` | 133 | 布局、配色（神职蓝 `.role-god` / 大狼红 `.role-wolf`）、号码盘、PK 面板与结算闪烁样式 |
 | `presets.js` | 113 | `gamePresets`（共 22 个预设，下标 `0..21`；仅 `[21]` 风声谍影显式带 `winMode: "屠城"`） |
 | `assigner.js` | 104 | 预设载入（`handlePresetChange` 动态生成预设专属角色并写 `data-count`）、洗牌发牌（`generateRoles`，唯一新局入口调 `initTracker(n, playerMap, presetWinMode)`） |
-| `tracker.js` | 5069 | **核心引擎**：`gameState` 状态机、面板渲染、自动倒牌与联动结算、投票/PK、胜负判定、35 桶完整复盘 |
-| `smoke-test.js` | 4369 | jsdom 自动化回归测试（50 个 `scenarios.push` 块，每次随机发牌跑 ~900–914 条断言），改动必跑 |
-
-### `tracker.js` 快速行号索引（直接按行读取，免全文件搜索）
-- **L1–116**：死因常量（`CAUSE_TEXT` / `SHOOTABLE_CAUSES`）、身份与查验判定函数（`roleTextOf` / `isWolfRole` / `effectiveRoleOf` / `checkRoleOf` / `seerVerdict` / `lampVerdict` / `graveCampLabel`）
-- **L118–408**：`initTracker()` 与 `gameState` 完整字段定义
-- **L410–550**：存活/投票资格计算、号码盘单向 `data-val` 输出辅助 `padAttr`、动态输入区快照还原（`snapshotInputRegions`）
-- **L562–1191**：`renderTrackerUI(freshStart)` 主渲染（含内嵌常驻槽 `#lucky-slot`、`#bear-panel`、`#white-cat-panel`、`#hw-white-cat-panel`、`#shoot-panels-box`、`#badge-flow-box`、`#pufferfish-panel`、`#hw-pufferfish-panel`）
-- **L1194–1489**：白猫、河豚、隐狼·河豚局部刷新与翻牌/撤回逻辑
-- **L1500–2099**：死亡盘（`toggleDeathBtn` / `clearDeathBtns`）、`updateDaytimeLinks`、警长竞选与放逐投票/平票 PK、`applyExileResult` / `clearAutoExileResult`
-- **L2101–2760**：`advanceDay()` 完整复盘（35 桶组装）与换天状态重置
-- **L2762–3248**：号码盘生成器（`createNumPad*`）、统一点击分发 `selectBtn()`、女巫解药 `toggleWitchHeal()`
-- **L3250–3627**：奇迹商人/幸运儿（`updateLuckySlot`）、**夜晚自动倒牌核心 `recalcAutoNightDeaths()`**、摄梦提示
-- **L3629–3884**：翻牌开枪（`shooterSeats` / `buildShootPanels` / `resolveShot`）、胜负结算（`winMode` / `currentDeadSet` / `campOf` / `evaluateGame`）
-- **L3886–4308**：觉醒隐狼带刀与模仿体系（`applyMimic` / `buildMimicSkillUI`）、风声谍影（卡刀 `syncFengshengKnife`、白猫、隐狼白猫、熊 `bearRoars`、孤独少女）
-- **L4310–5051**：骑士决斗、愚者免死、通用白天出局 `markDayDeath`、石像鬼/假面/舞者、觉醒石像鬼/风声多选转化、白狼王自爆、觉醒骑士决斗、狼美人殉情、觉醒狼美人替代（`syncAwakenBeautyDay`）、自定义技能行
+| `js/state.js` | 566 | **状态机与基础判定**：死因常量（`CAUSE_TEXT`/`SHOOTABLE_CAUSES`）、四套身份/查验函数、`initTracker()` 与 `gameState` 完整定义、存活/投票资格、输入区快照还原 |
+| `js/settlement.js` | 570 | **结算引擎**：**夜晚 9 步自动倒牌 `recalcAutoNightDeaths()`**、摄梦提示、翻牌开枪（`shooterSeats`/`buildShootPanels`/`resolveShot`）、胜负判定（`winMode`/`campOf`/`evaluateGame`）、通用白天出局 `markDayDeath` |
+| `js/voting.js` | 633 | **死亡盘与投票/PK**：`toggleDeathBtn`/`clearDeathBtns`、`updateDaytimeLinks`、警长竞选、警徽归属、放逐投票与平票 PK、`applyExileResult`/`clearAutoExileResult`、`summarizeVotes` |
+| `js/roles.js` | 1434 | **进阶角色与板子特化**：觉醒隐狼模仿体系、骑士/愚者、石像鬼/假面/舞者、觉醒石像鬼/风声双转化与卡刀、白狼王/觉骑/觉守/狼美人/觉狼美人、风声白猫/熊/河豚/孤独少女 |
+| `js/recap.js` | 642 | **完整复盘与换天**：`advanceDay()` 35 桶复盘组装、一次性事件时间戳防重复、换天状态重置 |
+| `js/ui.js` | 1285 | **主渲染与点击分发**：`renderTrackerUI(freshStart)`、号码盘生成器（`createNumPad*`/`createSeatPad*`）、`selectBtn()` 总分发、女巫解药、奇迹商人/幸运儿、自定义技能行 |
+| `smoke-test.js` | 4430 | jsdom 自动化回归测试（按 `index.html` 自动加载脚本 + 3 槽 VM 池复用；50 个场景、~910 条断言），改动必跑 |
 
 ## 运行测试
 

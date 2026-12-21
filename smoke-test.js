@@ -10,12 +10,14 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-// 一次性把 HTML 与 3 个业务脚本读入内存并预编译，省掉 160 次磁盘读取、CSS 解析和 25ms 定时器轮询
-const CLEAN_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+// 按 index.html 里的 <script src="..."> 顺序一次性读入内存并预编译，保证测试与浏览器加载顺序 100% 一致
+const RAW_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const SCRIPT_FILES = Array.from(RAW_HTML.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/gi), m => m[1]);
+const CLEAN_HTML = RAW_HTML
   .replace(/<link\b[^>]*>/gi, '')
   .replace(/<script\b[^>]*src=[^>]*><\/script>/gi, '');
 const APP_SCRIPT = new vm.Script(
-  ['presets.js', 'tracker.js', 'assigner.js']
+  SCRIPT_FILES
     .map(f => fs.readFileSync(path.join(__dirname, f), 'utf8'))
     .join('\n;\n'),
   { filename: 'app-bundle.js' }

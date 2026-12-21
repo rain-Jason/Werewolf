@@ -19,7 +19,7 @@ node smoke-test.js --rounds=3 --quiet   # 核心联动改动后单进程连跑 3
 node smoke-test.js                      # 完整逐条打印全部 ✅ 明细
 ```
 
-- **规模与通过标准**：`smoke-test.js` 共 **50 个** `scenarios.push` 块（编号至 `[场景48]`，含 `[场景8b]` 及两个同名 `[场景36]`）。每次随机洗牌发牌，执行约 **898–910 条** `check()`（理论上限 912），**`fail` 必须严格为 0**。改核心联动建议串行跑 3 轮验证随机座次稳定性。
+- **规模与通过标准**：`smoke-test.js` 自动按 `index.html` 的 `<script src="...">` 顺序加载全部模块（含 `js/*.js`），共 **50 个** `scenarios.push` 块（编号至 `[场景48]`，含 `[场景8b]` 及两个同名 `[场景36]`）。每次随机洗牌发牌，执行约 **905–914 条** `check()`，**`fail` 必须严格为 0**。改核心联动建议跑 `--rounds=3 --quiet`（约 18s）验证随机座次稳定性。
 - **中文编码与进程注意**：`smoke-test.js` 用 `path.join(__dirname, 'index.html')` 加载页面；PowerShell 乱码时可设 `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` 或重定向至 UTF-8 文件。避免单条命令做超长循环以防进程超时被中断误报。临时探针脚本用完必删。
 
 ---

@@ -11,7 +11,7 @@ description: >-
 
 # 狼人杀全角色规则与联动参考（源码核对最终版）
 
-> 本文档已逐行对照 `tracker.js` / `presets.js` / `assigner.js` / `index.html` 校准。核心架构不变量见根目录 `AGENTS.md`。
+> 本文档已逐行对照 `js/*.js` / `presets.js` / `assigner.js` / `index.html` 校准。核心架构不变量与模块地图见根目录 `AGENTS.md`。
 
 ---
 
@@ -97,7 +97,7 @@ description: >-
 
 ---
 
-## 五、完整复盘 35 桶精确拼接顺序（`advanceDay` L2660–2665）
+## 五、完整复盘 35 桶精确拼接顺序（`js/recap.js` `advanceDay`）
 
 - **夜段（22 桶）**：`merchant → gargoyle → grave → guard → dreamer → dancer → masquerade → agNight → knife → awakenWK → awakenBeauty → beauty → hiddenWolf → seer → witch → lamp → mirror → lonelyGirl → bear → awakenDreamer → nightDeaths → nightResult`
 - **昼段（13 桶）**：`custom → sheriff → knight → awakenKnight → whiteWolf → agDay → gun → badge → exile → pufferfish → fool → dayDeaths → dayResult`
