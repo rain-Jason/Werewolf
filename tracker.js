@@ -122,9 +122,8 @@ function initTracker(playerCount, playerMap, presetWinMode) {
     let oldDay1 = document.getElementById('tracker-day1');
     if (oldDay1) oldDay1.remove();
 
-    // 开新一局：把上一局留在页面上的录入痕迹彻底抹掉（号码盘选中、票、技能行、警上勾选），
-    // 再配合 renderTrackerUI(true) 跳过快照还原，保证新一局是干净的空盘。
-    document.querySelectorAll('#tracker-night .num-pad').forEach(p => p.removeAttribute('data-val'));
+    // 开新一局：清空上一局留在页面上的手工录入行（投票列表、自定义技能行、警上勾选）；
+    // 所有技能号码盘现已 100% 由 gameState 单一数据源驱动，无需再手动扫 DOM 清 data-val。
     ['vote-sheriff-list', 'sheriff-pk-list', 'vote-exile-list', 'exile-pk-list', 'custom-skill-list']
         .forEach(id => { let el = document.getElementById(id); if (el) el.innerHTML = ''; });
     document.querySelectorAll('.cb-up, .cb-down').forEach(cb => { cb.checked = false; });
@@ -175,22 +174,30 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         // ===== 灯影预言家 =====
         // 阵营属于平民；可每晚查验一人是好人还是狼人，但【结果与真实相反】
         lampSeat: findSeat("灯影"),
+        lampTonight: null,
+        lampTonightVerdict: null,
         lastLampChecked: null,  // 不可连验
         witchSeat: getSeats("女巫")[0] || null,
+        wolfTonight: null,      // 本夜狼刀选择（座位号 | '无' | null）
+        guardTonight: null,     // 本夜守卫选择（座位号 | '无' | null）
         lastGuarded: null,   
         witchHealUsed: false,
         witchPoisonUsed: false,
-        witchHealActive: false,   // 本夜是否用了解药（跨重绘保留，换天清空）
+        witchHealActive: false, // 本夜是否用了解药（跨重绘保留，换天清空）
+        poisonTonight: null,    // 本夜女巫毒药目标
 
         // ===== 奇迹商人 / 幸运儿 =====
         // 幸运儿不是可选身份，由商人赐予礼物后自动生成
         merchantSeat: findSeat("奇迹商人"),
+        merchantTargetTonight: null,
         merchantLastTarget: null,
         merchantPendingGift: null,
         merchantGiftUsed: false,    // 奇迹商人一局只能赐予一次礼物（用了之后就不能再给）
         luckySeat: null,            // 被赐予礼物的玩家（商人赐予后即时产生）
         luckySkill: null,           // '查验' | '守护' | '毒药'
         luckyUsed: false,           // 礼物为一次性
+        luckyTargetTonight: null,   // 本夜幸运儿使用礼物的目标
+        luckyTonightVerdict: null,  // 幸运儿查验结论
 
         // ===== 骑士（白天工作） =====
         // 【注意】觉醒骑士走独立的决斗流程（好人双方同时出局），不能再复用普通骑士面板
@@ -198,6 +205,7 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         knightDuelUsed: false,  // 骑士每局仅一次决斗
         knightDuelTarget: null,
         knightDuelWon: null,    // true=决斗狼成功 / false=决斗好人，骑士出局
+        knightNoticeHtml: '',
 
         // ===== 愚者（原白痴，已合并）=====
         // 技能：被投票放逐时法官宣布翻牌免死，可继续发言，但【丧失投票权】
@@ -284,6 +292,7 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         // ===== 狼美人（不能自爆；每晚魅惑一人，出局则恋人跟随出局；不可连续两晚魅惑同一人；
         //       注意：被骑士决斗扎死则技能失效）=====
         beautySeat: findSeat("狼美人", true),
+        beautyTonight: null,
         beautyCharmed: null,
         beautyLastCharmed: null,   // 不可连续两晚魅惑同一人
         beautyCharmDay: null,      // 魅惑发动的那一天：战报只报发动当晚，不逐日重复
@@ -334,10 +343,15 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         hiddenWolfMimicRole: null,  // 模仿到的身份（立刻获得）
         hiddenWolfMimicDay: null,   // 模仿发生的夜晚，第二夜起才有技能
         hiddenWolfExtraKnifeUsed: false, // 模仿狼人：带刀后的一次性额外狼刀
+        hwKnifeTonight: null,
         hiddenWolfPoisonUsed: false,     // 模仿女巫：一瓶毒药
+        hwPoisonTonight: null,
         hiddenWolfHunterShot: false,     // 模仿猎人：出局枪击
         hiddenWolfLastGuard: null,       // 模仿守卫：不可连守
+        hwGuardTonight: null,
         hiddenWolfLastMirror: null,      // 模仿魔镜：不可连查
+        hwMirrorTonight: null,
+        hwMirrorTonightRole: null,
         hiddenWolfSeerTonight: null,         // 模仿预言家：本晚查验目标
         hiddenWolfSeerTonightVerdict: null,  // 模仿预言家：本晚查验结论（金水/查杀）
         hiddenWolfLastSeer: null,            // 模仿预言家：不可连查
@@ -354,6 +368,8 @@ function initTracker(playerCount, playerMap, presetWinMode) {
 
         // ===== 魔镜少女 =====
         mirrorSeat: findSeat("魔镜少女"),
+        mirrorTonight: null,
+        mirrorTonightRole: null,
         lastMirrorChecked: null, // 不可连查
         lastMirrorCheckedRole: null, // 上一晚验出的身份【跨天固化】：验完后转化该目标也不得改写
 
@@ -362,6 +378,7 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         // 摄梦人夜间出局则梦游者陪葬；连续两晚成为梦游者也会出局。
         // 【精确匹配】：否则"觉醒摄梦人"会被"摄梦人"误抓，多出一个普通摄梦人框。
         dreamerSeat: findSeat("摄梦人", true),
+        dreamTonight: null,
         lastDreamed: null,      // 上一晚的梦游者（连续两晚 -> 梦游出局）
 
         // ===== 翻牌 / 枪击（猎人、狼王、隐狼模仿猎人）=====
@@ -437,28 +454,15 @@ function getEligibleVoters() {
     return alive;
 }
 
-// 整页重绘会重建所有号码盘，先记下法官已选的值，画完再还原
-// （否则「选完狼刀再点觉醒守卫」会把狼刀顶掉，夜间倒牌名单跟着清空）
-function snapshotNumPads() {
-    let snap = {};
-    document.querySelectorAll('#tracker-night .num-pad').forEach(p => {
-        if (p.id && p.getAttribute('data-val') != null) snap[p.id] = p.getAttribute('data-val');
-    });
-    return snap;
+// 号码盘 data-val 渲染辅助：所有技能选择现以 gameState 为唯一数据源，由渲染层单向输出到 DOM
+function padAttr(val) {
+    return (val !== null && val !== undefined) ? ` data-val="${val}"` : '';
 }
-function restoreNumPads(snap) {
-    Object.keys(snap).forEach(id => {
-        let p = document.getElementById(id);
-        if (!p) return;
-        let v = snap[id];
-        p.setAttribute('data-val', v);
-        Array.from(p.children).forEach(b => {
-            b.classList.toggle('selected', b.textContent === String(v));
-        });
-    });
+function toSeatNum(val) {
+    return (val !== null && val !== undefined && val !== '无') ? parseInt(val) : null;
 }
 
-// ---- 投票行 / 自定义技能行 / 警上退水勾选 也要一起快照 ----
+// ---- 投票行 / 自定义技能行 / 警上退水勾选 快照还原 ----
 // 这些是「法官手工录入」的区域，同样写在 renderTrackerUI 拼出来的 HTML 串里，
 // 不还原的话点一次技能按钮（白狼王自爆 / 觉醒守卫 / 觉醒狼王亲传 / 觉醒骑士…）就全丢。
 // 注意不能直接存 innerHTML：<select> 的当前选中项是用 JS 设的 property，
@@ -560,10 +564,7 @@ function restoreInputRegions(snap) {
 }
 
 function renderTrackerUI(freshStart) {
-    // freshStart = true（点「确认生成并开始记录」开新一局）时【不做快照还原】。
-    // 否则会把上一局还留在页面上的号码盘（狼刀 / 守护 / 查验 / 各觉醒技能）和票
-    // 原样"还原"到新一局，看起来就像上一局的技能没清掉，还会连锁把新一局的人判成出局。
-    let _padSnap = freshStart ? {} : snapshotNumPads();
+    // 所有技能号码盘均直接从 gameState 渲染，仅动态增删的投票行/警上勾选/自定义技能行使用区域快照
     let _regionSnap = freshStart ? null : snapshotInputRegions();
     document.getElementById('current-day-label').textContent = gameState.day;
     if (!gameState.todayExilePicks) gameState.todayExilePicks = new Set();
@@ -588,9 +589,9 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: ${mGiftSpent ? '#95a5a6' : '#f39c12'}; background:${mGiftSpent ? '#f4f6f7' : '#fffdf5'};">
             <span class="action-title">🎁 [${gameState.merchantSeat}号 奇迹商人] ${mGiftSpent ? '礼物已赐予，本局不能再给' : '赐予礼物'}:</span>
-            <div id="tracker-merchant" class="num-pad">${mGiftSpent
+            <div id="tracker-merchant" class="num-pad"${padAttr(mGiftSpent ? null : gameState.merchantTargetTonight)}>${mGiftSpent
                 ? createNumPadSelected('merchant', gameState.merchantSeat, gameState.luckySeat, true, true)
-                : createNumPad('merchant', gameState.merchantSeat)}</div>
+                : createNumPad('merchant', gameState.merchantSeat, null, gameState.merchantTargetTonight)}</div>
             ${mGiftSpent ? ''
                 : `<div class="gift-options" id="merchant-gift-choice" style="margin-top:8px;">
                 ${GIFT_LIST.map(g =>
@@ -614,7 +615,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: ${gameState.gargoyleArmed ? '#c0392b' : '#7f8c8d'}; background:${gameState.gargoyleArmed ? '#fff5f5' : '#f7f9fa'};">
             <span class="action-title">🗿 [${gameState.gargoyleSeat}号 石像鬼] ${gameState.gargoyleArmed ? '🔪 已带刀' : '🌫️ 无刀'} 侦查:</span>
-            <div id="tracker-gargoyle" class="num-pad">${createNumPad('gargoyle', gameState.gargoyleSeat)}</div>
+            <div id="tracker-gargoyle" class="num-pad"${padAttr(gameState.gargoyleScouted)}>${createNumPad('gargoyle', gameState.gargoyleSeat, null, gameState.gargoyleScouted)}</div>
             <div id="gargoyle-result-box" style="margin-top:6px; font-size:14px;">
                 ${gameState.gargoyleScouted ? `侦查: ${gameState.gargoyleScouted}号 = ${autoRoleLabel(gameState.gargoyleScouted)}` : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实身份</span>'}
             </div>
@@ -639,7 +640,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #2ecc71;">
             <span class="action-title">🛡️ [${gameState.guardSeat}号 守卫] 守护:</span>
-            <div id="tracker-guard" class="num-pad">${createNumPad('guard', gameState.lastGuarded)}</div>
+            <div id="tracker-guard" class="num-pad"${padAttr(gameState.guardTonight)}>${createNumPad('guard', gameState.lastGuarded, null, gameState.guardTonight)}</div>
             <small style="color:#e74c3c; font-size:12px; display:${gameState.lastGuarded ? 'block' : 'none'}">* ${gameState.lastGuarded}号不可连守</small>
         </div>`;
     }
@@ -656,7 +657,7 @@ function renderTrackerUI(freshStart) {
             <span class="action-title">💘 [${lgSeat}号 孤独少女] ${crush != null ? `暗恋 ${crush}号` : '选暗恋对象（首夜）'}:</span>
             ${locked
                 ? `<div style="font-size:12px; color:#7f8c8d;">胜负跟随 ${crush}号；未转化算民、被转化算狼（互不知身份）</div>`
-                : `<div id="tracker-lonely-girl" class="num-pad">${createNumPadSelected('lonelyGirl', lgSeat, crush, false, false)}</div>
+                : `<div id="tracker-lonely-girl" class="num-pad"${padAttr(crush)}>${createNumPadSelected('lonelyGirl', lgSeat, crush, false, false)}</div>
                    <small style="color:#7f8c8d; font-size:12px;">选定后仍可改选（防误触）；不可选自己；胜负跟随暗恋对象，未转化算民、被转化算狼</small>`}
         </div>`;
     }
@@ -666,7 +667,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #8e44ad; background:#faf7ff;">
             <span class="action-title">💤 [${gameState.dreamerSeat}号 摄梦人] 选择梦游者:</span>
-            <div id="tracker-dreamer" class="num-pad">${createNumPad('dreamer', gameState.dreamerSeat)}</div>
+            <div id="tracker-dreamer" class="num-pad"${padAttr(gameState.dreamTonight)}>${createNumPad('dreamer', gameState.dreamerSeat, null, gameState.dreamTonight)}</div>
             <div id="dream-hint" style="margin-top:6px; font-size:12px;"></div>
         </div>`;
     }
@@ -729,12 +730,12 @@ function renderTrackerUI(freshStart) {
             <span class="action-title">🎭 [${mSeat}号 假面] ${armed ? '🔪 已带刀' : '🌫️ 无刀（不入狼队）'} 面具:</span>
             <div style="margin-bottom:6px;">
                 <span style="font-size:13px; font-weight:bold;">询问是否进入舞池:</span>
-                <div id="tracker-masquerade-ask" class="num-pad" style="display:inline-block; margin-left:6px;">${createNumPad('masqueradeAsk', mSeat, mSeat)}</div>
+                <div id="tracker-masquerade-ask" class="num-pad"${padAttr(askTarget)} style="display:inline-block; margin-left:6px;">${createNumPad('masqueradeAsk', mSeat, mSeat, askTarget)}</div>
                 <div id="masquerade-ask-result" style="font-size:13px; margin-top:4px;">${askResult}</div>
             </div>
             <div style="margin-bottom:4px;">
                 <span style="font-size:13px; font-weight:bold;">发面具（可空过）:</span>
-                <div id="tracker-masquerade-mask" class="num-pad" style="display:inline-block; margin-left:6px;">${createNumPad('masqueradeMask', mSeat)}</div>
+                <div id="tracker-masquerade-mask" class="num-pad"${padAttr(maskTarget)} style="display:inline-block; margin-left:6px;">${createNumPad('masqueradeMask', mSeat, null, maskTarget)}</div>
             </div>
             <small style="color:#7f8c8d; font-size:12px;">面具使目标在共舞中改变阵营；未参舞则无事发生。三普狼全出局后自动带刀。</small>
         </div>`;
@@ -752,7 +753,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #2980b9; background:#f2f7fd;">
             <span class="action-title">🛡️ [${gameState.awakenGuardSeat}号 觉醒守卫] 觉醒守护（夜晚）${agState}:</span>
-            <div id="tracker-awaken-guard" class="num-pad">${createNumPadSelected('awakenGuard', gameState.awakenGuardLastTarget, gameState.awakenGuardTarget, agLockedByDay, agLockedByDay)}</div>
+            <div id="tracker-awaken-guard" class="num-pad"${padAttr(gameState.awakenGuardPhase === 'night' ? gameState.awakenGuardTarget : null)}>${createNumPadSelected('awakenGuard', gameState.awakenGuardLastTarget, gameState.awakenGuardTarget, agLockedByDay, agLockedByDay)}</div>
         </div>`;
     }
 
@@ -773,7 +774,7 @@ function renderTrackerUI(freshStart) {
     html += `
         <div class="action-group" style="border-left-color: #e74c3c;">
             <span class="action-title">🐺 <span id="wolf-label">${wolfLabel}</span> 刀人:${knifeHint}</span>
-            <div id="tracker-wolf" class="num-pad">${createNumPad('wolf', gameState.awakenBeautySeat)}</div>
+            <div id="tracker-wolf" class="num-pad"${padAttr(gameState.wolfTonight)}>${createNumPad('wolf', gameState.awakenBeautySeat, null, gameState.wolfTonight)}</div>
         </div>`;
 
     // ================= 1.61 觉醒狼王：紧随狼刀，亲传一次狼王爪 =================
@@ -782,7 +783,7 @@ function renderTrackerUI(freshStart) {
         && !awakenWKGrantLocked()) {
         let mates = (gameState.wolfSeats || []).filter(s => s !== gameState.awakenWolfKingSeat && !gameState.deadHistory.has(s));
         let body = mates.length
-            ? `<div id="tracker-awaken-wk" class="num-pad">${createSeatPadSelected('awakenWK', mates, gameState.awakenWolfKingGranted)}</div>`
+            ? `<div id="tracker-awaken-wk" class="num-pad"${padAttr(gameState.awakenWolfKingGranted)}>${createSeatPadSelected('awakenWK', mates, gameState.awakenWolfKingGranted)}</div>`
             : `<div style="font-size:12px; color:#7f8c8d;">无可亲传的存活狼队友</div>`;
         html += `
         <div class="action-group" style="border-left-color: #c0392b; background:#fff5f5;">
@@ -813,7 +814,7 @@ function renderTrackerUI(freshStart) {
             html += `
         <div class="action-group" style="border-left-color: #8e44ad; background:#fdf5ff;">
             <span class="action-title">🎭 [${abSeat}号 觉醒狼美人] 挽歌幻象${abLocked ? '（昨晚已发动，今夜不可再发）' : ''}:</span>
-            <div id="tracker-awaken-beauty" class="num-pad">${createNumPadSelected('awakenBeauty', abSeat, gameState.awakenBeautyCharmed, abLocked)}</div>
+            <div id="tracker-awaken-beauty" class="num-pad"${padAttr(abLocked ? null : gameState.awakenBeautyCharmed)}>${createNumPadSelected('awakenBeauty', abSeat, gameState.awakenBeautyCharmed, abLocked)}</div>
         </div>`;
         }
     }
@@ -824,7 +825,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #e84393; background:#fff5fa;">
             <span class="action-title">💃 [${gameState.beautySeat}号 狼美人] 魅惑:</span>
-            <div id="tracker-beauty" class="num-pad">${createNumPad('beauty', gameState.beautySeat, gameState.beautyLastCharmed)}</div>
+            <div id="tracker-beauty" class="num-pad"${padAttr(gameState.beautyTonight)}>${createNumPad('beauty', gameState.beautySeat, gameState.beautyLastCharmed, gameState.beautyTonight)}</div>
             <div id="beauty-result-box" style="margin-top:6px;">
                 <span style="color:#7f8c8d; font-size:12px;">恋人出局时殉情，被决斗失效</span>
             </div>
@@ -858,7 +859,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #3498db;">
             <span class="action-title">👁️ [${gameState.seerSeat}号 预言家] 查验:</span>
-            <div id="tracker-seer" class="num-pad">${createNumPad('seer', null, gameState.lastSeerChecked)}</div>
+            <div id="tracker-seer" class="num-pad"${padAttr(gameState.seerTonight)}>${createNumPad('seer', null, gameState.lastSeerChecked, gameState.seerTonight)}</div>
             <div id="seer-result-box" style="margin-top:8px; font-size:14px;">${seerResult}</div>
             <input type="hidden" id="seer-result-val" value="${frozenV || ''}">
             <small style="color:#e74c3c; font-size:12px; display:${showSeat != null ? 'block' : 'none'}">* ${showSeat}号不可连验</small>
@@ -867,31 +868,39 @@ function renderTrackerUI(freshStart) {
 
     // ================= 1.75 灯影预言家：查验结论与真实相反 =================
     if (gameState.lampSeat && !gameState.deadHistory.has(gameState.lampSeat)) {
+        const lampVal = gameState.lampTonight != null ? (gameState.lampTonightVerdict || lampVerdict(gameState.lampTonight)) : '';
+        const lampBoxHtml = gameState.lampTonight != null
+            ? `${gameState.lampTonight}号 = ${lampVerdictLabel(gameState.lampTonight)}`
+            : (gameState.lastLampChecked
+                ? `昨夜查验: ${gameState.lastLampChecked}号 = ${lampVerdictLabel(gameState.lastLampChecked)}`
+                : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定（验狼出金水，阵营算平民）</span>');
         html += `
         <div class="action-group" style="border-left-color: #f39c12; background:#fffaf0;">
             <span class="action-title">🏮 [${gameState.lampSeat}号 灯影预言家] 查验（结果相反）:</span>
-            <div id="tracker-lamp" class="num-pad">${createNumPad('lamp', gameState.lampSeat, gameState.lastLampChecked)}</div>
+            <div id="tracker-lamp" class="num-pad"${padAttr(gameState.lampTonight)}>${createNumPad('lamp', gameState.lampSeat, gameState.lastLampChecked, gameState.lampTonight)}</div>
             <div id="lamp-result-box" style="margin-top:8px; font-size:14px;">
-                ${gameState.lastLampChecked
-                    ? `昨夜查验: ${gameState.lastLampChecked}号 = ${lampVerdictLabel(gameState.lastLampChecked)}`
-                    : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定（验狼出金水，阵营算平民）</span>'}
+                ${lampBoxHtml}
             </div>
-            <input type="hidden" id="lamp-result-val" value="">
+            <input type="hidden" id="lamp-result-val" value="${lampVal}">
             <small style="color:#e74c3c; font-size:12px; display:${gameState.lastLampChecked ? 'block' : 'none'}">* ${gameState.lastLampChecked}号不可连验</small>
         </div>`;
     }
 
     // ================= 1.8 魔镜少女：查验真实底牌（风声谍影：排在女巫之前） =================
     if (gameState.mirrorSeat && !gameState.deadHistory.has(gameState.mirrorSeat)) {
-        // 查验身份固化：验完后转化该目标也不得改写（跨天保持）。
-        const frozenRole = gameState.lastMirrorCheckedRole;
-        const mirrorResult = gameState.lastMirrorChecked
-            ? `昨夜查验: ${gameState.lastMirrorChecked}号 = ${frozenRole ? `<b style="color:${isWolfRole(frozenRole) ? '#e74c3c' : '#27ae60'};">${frozenRole}</b>` : trueRoleLabel(gameState.lastMirrorChecked)}`
-            : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实底牌</span>';
+        // 查验身份固化：优先显示本夜刚查（mirrorTonight），其次昨夜已查（lastMirrorChecked），均不随转化改写。
+        const mirrorResult = gameState.mirrorTonight != null
+            ? (() => {
+                const mr = gameState.mirrorTonightRole || checkRoleOf(gameState.mirrorTonight);
+                return `${gameState.mirrorTonight}号 = <b style="color:${isWolfRole(mr) ? '#e74c3c' : '#27ae60'};">${mr}</b>`;
+            })()
+            : (gameState.lastMirrorChecked
+                ? `昨夜查验: ${gameState.lastMirrorChecked}号 = ${gameState.lastMirrorCheckedRole ? `<b style="color:${isWolfRole(gameState.lastMirrorCheckedRole) ? '#e74c3c' : '#27ae60'};">${gameState.lastMirrorCheckedRole}</b>` : trueRoleLabel(gameState.lastMirrorChecked)}`
+                : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实底牌</span>');
         html += `
         <div class="action-group" style="border-left-color: #1abc9c; background:#f2fffd;">
             <span class="action-title">🪞 [${gameState.mirrorSeat}号 魔镜少女] 查验具体身份:</span>
-            <div id="tracker-mirror" class="num-pad">${createNumPad('mirror', gameState.mirrorSeat, gameState.lastMirrorChecked)}</div>
+            <div id="tracker-mirror" class="num-pad"${padAttr(gameState.mirrorTonight)}>${createNumPad('mirror', gameState.mirrorSeat, gameState.lastMirrorChecked, gameState.mirrorTonight)}</div>
             <div id="mirror-result-box" style="margin-top:8px; font-size:14px;">
                 ${mirrorResult}
             </div>
@@ -905,7 +914,7 @@ function renderTrackerUI(freshStart) {
             : `<button type="button" class="btn-num${gameState.witchHealActive ? ' selected' : ''}" id="btn-witch-heal" onclick="toggleWitchHeal(this)" ${gameState.witchHealActive ? 'data-val="用药"' : ''}>${gameState.witchHealActive ? '已用解药(点此取消)' : '用解药'}</button>`;
         let poisonUI = gameState.witchPoisonUsed 
             ? `<div class="num-pad"><button class="btn-num" disabled>毒药已空</button></div>` 
-            : `<div id="tracker-poison" class="num-pad">${createNumPad('poison')}</div>`;
+            : `<div id="tracker-poison" class="num-pad"${padAttr(gameState.poisonTonight)}>${createNumPad('poison', null, null, gameState.poisonTonight)}</div>`;
         
         html += `
         <div class="action-group" style="border-left-color: #9b59b6;">
@@ -939,7 +948,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #6c5ce7; background:#f8f7ff;">
             <span class="action-title">🌙 [${adSeat}号 觉醒摄梦人] 选梦语者（每晚必选）:</span>
-            <div id="tracker-awaken-dream" class="num-pad">${createNumPad('awakenDream', adSeat, gameState.awakenDreamedLast)}</div>
+            <div id="tracker-awaken-dream" class="num-pad"${padAttr(gameState.awakenDreamed)}>${createNumPad('awakenDream', adSeat, gameState.awakenDreamedLast, gameState.awakenDreamed)}</div>
             <div id="awaken-dream-result" style="margin-top:8px; font-size:14px;">${resultHtml}</div>
             <div id="awaken-dream-kill" style="margin-top:8px; ${canKill ? '' : 'opacity:0.4; pointer-events:none;'}">
                 <span style="font-size:13px;">${canKill ? '是否梦语出局：' : '（第二夜起可梦语出局）'}</span>
@@ -991,7 +1000,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: ${agLocked ? '#95a5a6' : '#6c3483'}; background:${agLocked ? '#f4f6f7' : '#faf5ff'};">
             <span class="action-title">🗿 [${agSeat}号 觉醒石像鬼] ${convertedDone ? `已转化 ${converted}号` : '选转化者（首夜）'}${agLocked ? '（已锁定）' : ''}:</span>
-            <div id="tracker-awaken-gargoyle" class="num-pad">${createSeatPadSelected('awakenGargoyle', seatList, converted, agLocked, agLocked)}</div>
+            <div id="tracker-awaken-gargoyle" class="num-pad"${padAttr(agLocked ? null : converted)}>${createSeatPadSelected('awakenGargoyle', seatList, converted, agLocked, agLocked)}</div>
             <small style="color:#7f8c8d; font-size:12px;">${hintTxt}</small>
         </div>`;
     }
@@ -1075,12 +1084,13 @@ function renderTrackerUI(freshStart) {
 
     // ================= 4.5 骑士：白天决斗 =================
     if (gameState.knightSeat && !gameState.deadHistory.has(gameState.knightSeat) && !gameState.knightDuelUsed) {
+        const knightResVal = gameState.knightDuelWon === null ? '' : (gameState.knightDuelWon ? '成功' : '失败');
         html += `
         <div class="action-group" style="border-left-color: #2980b9; background:#f2f7fd; margin-top:15px;">
             <span class="action-title">⚔️ [${gameState.knightSeat}号 骑士] 白天决斗（发言阶段）:</span>
-            <div id="tracker-knight" class="num-pad">${createNumPad('knight', gameState.knightSeat)}</div>
-            <input type="hidden" id="knight-result-val" value="">
-            <div id="knight-notice" class="pk-status"></div>
+            <div id="tracker-knight" class="num-pad"${padAttr(gameState.knightDuelTarget)}>${createNumPad('knight', gameState.knightSeat, null, gameState.knightDuelTarget)}</div>
+            <input type="hidden" id="knight-result-val" value="${knightResVal}">
+            <div id="knight-notice" class="pk-status">${gameState.knightNoticeHtml || ''}</div>
             <small style="color:#7f8c8d; font-size:12px;">决斗狼→狼出局并跳过放逐；决斗好人→骑士出局，投票照常</small>
         </div>`;
     } else if (gameState.knightSeat && gameState.knightDuelUsed) {
@@ -1123,7 +1133,7 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #2980b9; background:#f2f7fd; margin-top:15px;">
             <span class="action-title">🛡️ [${gameState.awakenGuardSeat}号 觉醒守卫] 觉醒守护（白天）${agState}:</span>
-            <div id="tracker-awaken-guard-day" class="num-pad">${awakenGuardDayPadHtml()}</div>
+            <div id="tracker-awaken-guard-day" class="num-pad"${padAttr(gameState.awakenGuardPhase === 'day' ? gameState.awakenGuardTarget : null)}>${awakenGuardDayPadHtml()}</div>
         </div>`;
     }
 
@@ -1165,7 +1175,6 @@ function renderTrackerUI(freshStart) {
 
     document.getElementById('tracker-night').innerHTML = html;
     document.getElementById('tracker-day-death').innerHTML = createDeathNumPad('day');
-    restoreNumPads(_padSnap);   // 还原法官已选的号码（狼刀 / 守卫 / 查验 …）
     restoreInputRegions(_regionSnap); // 还原投票行 / 自定义技能行 / 警上退水勾选
     updateDaytimeLinks();       // 重画后重新置灰「昨夜已出局」的白天选项
 
@@ -2109,43 +2118,39 @@ function advanceDay() {
     const _sec = {};
     const S = (k, h) => { (_sec[k] = _sec[k] || ''); _sec[k] += h; };
 
-    const getVal = (id) => document.getElementById(id) ? document.getElementById(id).getAttribute('data-val') : null;
-    let guardVal = getVal('tracker-guard');
-    if (guardVal) {
+    let guardVal = gameState.guardTonight;
+    if (guardVal !== null && guardVal !== undefined) {
         S('guard', `<strong>[守卫]</strong> ${gameState.guardSeat}号 守了 ${guardVal}号<br>`);
         gameState.lastGuarded = (guardVal !== '无') ? parseInt(guardVal) : null;
     }
-    let wolfVal = getVal('tracker-wolf');
-    if (wolfVal) S('knife', `<strong>[狼刀]</strong> 刀了 ${wolfVal}号<br>`);
+    let wolfVal = gameState.wolfTonight;
+    if (wolfVal !== null && wolfVal !== undefined) {
+        S('knife', `<strong>[狼刀]</strong> 刀了 ${wolfVal}号<br>`);
+    }
 
-    let seerVal = getVal('tracker-seer');
-    if (seerVal && seerVal !== '无') {
-        let res = gameState.seerTonightVerdict;   // 优先用固化结论
-        if (!res) res = seerVerdict(parseInt(seerVal));   // 兜底：按当前身份重新判定
+    if (gameState.seerTonight != null) {
+        let seerVal = gameState.seerTonight;
+        let res = gameState.seerTonightVerdict || seerVerdict(seerVal);
         S('seer', `<strong>[预言家]</strong> 验 ${seerVal}号 -> <span style="color:${res==='查杀'?'red':'green'}">${res}</span><br>`);
-        gameState.lastSeerChecked = parseInt(seerVal);
+        gameState.lastSeerChecked = seerVal;
         gameState.lastSeerCheckedVerdict = res;   // 跨天固化：后续转化该目标也不得改写
     }
     // 换天：本夜查验状态转成「昨夜」，清空本夜固化值（新一夜重新查验）
     gameState.seerTonight = null;
     gameState.seerTonightVerdict = null;
-    let healBtn = document.getElementById('btn-witch-heal');
-    if (gameState.witchHealActive || (healBtn && healBtn.getAttribute('data-val') === '用药')) {
+    if (gameState.witchHealActive) {
         S('witch', `<strong>[女巫]</strong> 使用解药<br>`);
         gameState.witchHealUsed = true;
     }
-    let poisonVal = getVal('tracker-poison');
-    if (poisonVal && poisonVal !== '无') {
-        S('witch', `<strong>[女巫]</strong> 毒了 ${poisonVal}号<br>`);
+    if (gameState.poisonTonight != null) {
+        S('witch', `<strong>[女巫]</strong> 毒了 ${gameState.poisonTonight}号<br>`);
         gameState.witchPoisonUsed = true;
     }
 
     // ===== 奇迹商人 / 幸运儿 =====
-    let merchantVal = getVal('tracker-merchant');
-    let giftEl = document.getElementById('merchant-gift-val');
-    let giftVal = giftEl ? giftEl.value : '';
-    if (merchantVal && merchantVal !== '无') {
-        let target = parseInt(merchantVal);
+    if (gameState.merchantTargetTonight != null) {
+        let target = gameState.merchantTargetTonight;
+        let giftVal = gameState.merchantPendingGift || '';
         // 礼物选择每天重置，避免沿用昨夜的选项
         gameState.merchantPendingGift = null;
         S('merchant', `<strong>[奇迹商人]</strong> ${gameState.merchantSeat}号 赐予 ${target}号 【${giftVal || '未选择礼物'}】<br>`);
@@ -2163,12 +2168,11 @@ function advanceDay() {
             S('merchant', `💥 <strong>[奇迹商人]</strong> 礼物赐予了狼人，${gameState.merchantSeat}号 当夜被弹死<br>`);
         }
     }
-    let luckyVal = getVal('tracker-lucky');
-    if (luckyVal && luckyVal !== '无' && gameState.luckySkill && !gameState.luckyUsed) {
+    if (gameState.luckyTargetTonight != null && gameState.luckySkill && !gameState.luckyUsed) {
+        let luckyVal = gameState.luckyTargetTonight;
         let extra = '';
         if (gameState.luckySkill === '查验') {
-            let lr = document.getElementById('lucky-result-val');
-            let lv = (lr && lr.value) ? lr.value : seerVerdict(parseInt(luckyVal));  // 兜底：按当前身份重新判定
+            let lv = gameState.luckyTonightVerdict || seerVerdict(luckyVal);
             extra = ` -> <span style="color:${lv === '查杀' ? 'red' : 'green'}">${lv}</span>`;
         }
         S('merchant', `<strong>[幸运儿]</strong> ${gameState.luckySeat}号 对 ${luckyVal}号 使用【${gameState.luckySkill}】${extra}<br>`);
@@ -2176,11 +2180,9 @@ function advanceDay() {
     }
 
     // ===== 灯影预言家（结论与真实相反） =====
-    let lampVal = getVal('tracker-lamp');
-    if (lampVal && lampVal !== '无') {
-        let lSeat = parseInt(lampVal);
-        let lr = document.getElementById('lamp-result-val');
-        let lv = (lr && lr.value) ? lr.value : lampVerdict(lSeat);  // 兜底：按当前身份重新判定
+    if (gameState.lampTonight != null) {
+        let lSeat = gameState.lampTonight;
+        let lv = gameState.lampTonightVerdict || lampVerdict(lSeat);
         S('lamp', `<strong>[灯影预言家]</strong> ${gameState.lampSeat}号 查验 ${lSeat}号 -> `
                  + `<span style="color:${lv === '查杀' ? 'red' : 'green'}">${lv}</span>`
                  + `<span style="font-size:12px; color:#7f8c8d;">（真实: ${seerVerdict(lSeat)}）</span><br>`);
@@ -2188,10 +2190,9 @@ function advanceDay() {
     }
 
     // ===== 魔镜少女（上帝视角自动标注身份） =====
-    let mirrorVal = getVal('tracker-mirror');
-    if (mirrorVal && mirrorVal !== '无') {
-        let mSeat = parseInt(mirrorVal);
-        let mRole = gameState.lastMirrorCheckedRole || checkRoleOf(mSeat);   // 优先用固化值
+    if (gameState.mirrorTonight != null) {
+        let mSeat = gameState.mirrorTonight;
+        let mRole = gameState.mirrorTonightRole || checkRoleOf(mSeat);   // 优先用固化值
         S('mirror', `<strong>[魔镜少女]</strong> ${gameState.mirrorSeat}号 查验 ${mSeat}号 -> 【${mRole}】<br>`);
         gameState.lastMirrorChecked = mSeat;
         gameState.lastMirrorCheckedRole = mRole;   // 固化：后续转化该目标也不得改写
@@ -2205,32 +2206,30 @@ function advanceDay() {
         }
         S('hiddenWolf', `<br>`);
 
-        let hwKnife = getVal('tracker-hw-knife');
-        if (hwKnife && hwKnife !== '无') {
-            S('hiddenWolf', `<strong>[隐狼·额外狼刀]</strong> ${gameState.hiddenWolfSeat}号 额外刀了 ${hwKnife}号<br>`);
+        if (gameState.hwKnifeTonight != null) {
+            S('hiddenWolf', `<strong>[隐狼·额外狼刀]</strong> ${gameState.hiddenWolfSeat}号 额外刀了 ${gameState.hwKnifeTonight}号<br>`);
             gameState.hiddenWolfExtraKnifeUsed = true;
         }
-        let hwMirror = getVal('tracker-hw-mirror');
-        if (hwMirror && hwMirror !== '无') {
-            S('hiddenWolf', `<strong>[隐狼·查验]</strong> ${gameState.hiddenWolfSeat}号 查验 ${hwMirror}号 -> 【${checkRoleOf(parseInt(hwMirror))}】<br>`);
-            gameState.hiddenWolfLastMirror = parseInt(hwMirror);
+        if (gameState.hwMirrorTonight != null) {
+            let hwMirror = gameState.hwMirrorTonight;
+            let hwRole = gameState.hwMirrorTonightRole || checkRoleOf(hwMirror);
+            S('hiddenWolf', `<strong>[隐狼·查验]</strong> ${gameState.hiddenWolfSeat}号 查验 ${hwMirror}号 -> 【${hwRole}】<br>`);
+            gameState.hiddenWolfLastMirror = hwMirror;
         }
         // 隐狼·预言家查验（金水/查杀）
-        let hwSeer = getVal('tracker-hw-seer');
-        if (hwSeer && hwSeer !== '无') {
-            let res = gameState.hiddenWolfSeerTonightVerdict || seerVerdict(parseInt(hwSeer));
+        if (gameState.hiddenWolfSeerTonight != null) {
+            let hwSeer = gameState.hiddenWolfSeerTonight;
+            let res = gameState.hiddenWolfSeerTonightVerdict || seerVerdict(hwSeer);
             S('hiddenWolf', `<strong>[隐狼·预言家]</strong> ${gameState.hiddenWolfSeat}号 验 ${hwSeer}号 -> <span style="color:${res==='查杀'?'red':'green'}">${res}</span><br>`);
-            gameState.hiddenWolfLastSeer = parseInt(hwSeer);
+            gameState.hiddenWolfLastSeer = hwSeer;
         }
-        let hwPoison = getVal('tracker-hw-poison');
-        if (hwPoison && hwPoison !== '无') {
-            S('hiddenWolf', `<strong>[隐狼·毒药]</strong> ${gameState.hiddenWolfSeat}号 毒了 ${hwPoison}号<br>`);
+        if (gameState.hwPoisonTonight != null) {
+            S('hiddenWolf', `<strong>[隐狼·毒药]</strong> ${gameState.hiddenWolfSeat}号 毒了 ${gameState.hwPoisonTonight}号<br>`);
             gameState.hiddenWolfPoisonUsed = true;
         }
-        let hwGuard = getVal('tracker-hw-guard');
-        if (hwGuard && hwGuard !== '无') {
-            S('hiddenWolf', `<strong>[隐狼·守护]</strong> ${gameState.hiddenWolfSeat}号 守护了 ${hwGuard}号<br>`);
-            gameState.hiddenWolfLastGuard = parseInt(hwGuard);
+        if (gameState.hwGuardTonight != null) {
+            S('hiddenWolf', `<strong>[隐狼·守护]</strong> ${gameState.hiddenWolfSeat}号 守护了 ${gameState.hwGuardTonight}号<br>`);
+            gameState.hiddenWolfLastGuard = gameState.hwGuardTonight;
         }
     }
 
@@ -2298,12 +2297,11 @@ function advanceDay() {
     });
 
     // 摄梦人：记录本夜梦游者，供"连续两晚"判定；摄梦人出局则梦游状态失效
-    let dreamVal = getVal('tracker-dreamer');
     if (gameState.dreamerSeat) {
-        if (dreamVal && dreamVal !== '无') {
-            S('dreamer', `<strong>[摄梦人]</strong> ${gameState.dreamerSeat}号 选择 ${dreamVal}号 为梦游者<br>`);
+        if (gameState.dreamTonight != null) {
+            S('dreamer', `<strong>[摄梦人]</strong> ${gameState.dreamerSeat}号 选择 ${gameState.dreamTonight}号 为梦游者<br>`);
             gameState.lastDreamed = gameState.deadHistory.has(gameState.dreamerSeat)
-                ? null : parseInt(dreamVal);
+                ? null : gameState.dreamTonight;
         } else {
             gameState.lastDreamed = null;
         }
@@ -2311,11 +2309,10 @@ function advanceDay() {
     // 觉醒隐狼 · 模仿摄梦人：同样记录隐狼本夜梦游者（供连续两晚判定）
     if (gameState.hiddenWolfSeat && gameState.hiddenWolfMimicRole
         && gameState.hiddenWolfMimicRole.includes('摄梦人')) {
-        let hwDreamVal = getVal('tracker-hw-dream');
-        if (hwDreamVal && hwDreamVal !== '无') {
-            S('dreamer', `<strong>[隐狼·摄梦人]</strong> ${gameState.hiddenWolfSeat}号 选择 ${hwDreamVal}号 为梦游者<br>`);
+        if (gameState.hiddenWolfDream != null) {
+            S('dreamer', `<strong>[隐狼·摄梦人]</strong> ${gameState.hiddenWolfSeat}号 选择 ${gameState.hiddenWolfDream}号 为梦游者<br>`);
             gameState.hiddenWolfLastDream = gameState.deadHistory.has(gameState.hiddenWolfSeat)
-                ? null : parseInt(hwDreamVal);
+                ? null : gameState.hiddenWolfDream;
         } else {
             gameState.hiddenWolfLastDream = null;
         }
@@ -2428,22 +2425,18 @@ function advanceDay() {
     }
 
     // ===== 觉醒隐狼 · 模仿猎人：出局枪击 =====
-    let hwHunterVal = getVal('tracker-hw-hunter');
-    if (hwHunterVal && hwHunterVal !== '无' && !gameState.hiddenWolfHunterShot) {
+    let hwHunterShot = gameState.shotTarget && gameState.shotTarget['hw'];
+    if (hwHunterShot && !gameState.hiddenWolfHunterShot) {
         gameState.hiddenWolfHunterShot = true;
-        let shot = parseInt(hwHunterVal);
-        S('gun', `🔫 <strong>[隐狼·猎人]</strong> ${gameState.hiddenWolfSeat}号 出局开枪带走 ${shot}号<br>`);
-        applyExileResult(shot);
+        S('gun', `🔫 <strong>[隐狼·猎人]</strong> ${gameState.hiddenWolfSeat}号 出局开枪带走 ${hwHunterShot}号<br>`);
+        applyExileResult(hwHunterShot);
     }
 
     // ===== 骑士白天决斗 =====
-    let knightVal = getVal('tracker-knight');
-    let knightResEl = document.getElementById('knight-result-val');
-    let knightRes = knightResEl ? knightResEl.value : '';
-    if (knightVal && knightVal !== '无' && knightRes && !gameState.knightDuelUsed) {
+    if (gameState.knightDuelTarget != null && gameState.knightDuelWon !== null && !gameState.knightDuelUsed) {
         gameState.knightDuelUsed = true;
-        let t = parseInt(knightVal);
-        if (knightRes === '成功') {
+        let t = gameState.knightDuelTarget;
+        if (gameState.knightDuelWon) {
             S('knight', `⚔️ <strong>[骑士决斗]</strong> ${gameState.knightSeat}号 决斗 ${t}号 → 决斗成功，${t}号（狼）出局，本日跳过放逐投票<br>`);
         } else {
             S('knight', `⚔️ <strong>[骑士决斗]</strong> ${gameState.knightSeat}号 决斗 ${t}号 → 对方为好人，${gameState.knightSeat}号骑士出局，投票照常<br>`);
@@ -2725,10 +2718,28 @@ function advanceDay() {
     gameState.masqueradeMaskTarget = null;
     gameState.masqueradeAskTarget = null;
     gameState.masqueradeAskShown = false;
-    // 换天：号码盘清空，否则重绘时会把昨夜的选择还原成新的夜晚操作
-    document.querySelectorAll('#tracker-night .num-pad').forEach(p => p.removeAttribute('data-val'));
-    // 换天：投票行 / 自定义技能行 / 警上退水勾选 也要清空
-    // （renderTrackerUI 会从快照里还原它们，所以必须在这里先主动清掉）
+    // 换天：清空所有本夜技能选择状态（gameState 单一数据源归零）
+    gameState.wolfTonight = null;
+    gameState.guardTonight = null;
+    gameState.poisonTonight = null;
+    gameState.merchantTargetTonight = null;
+    gameState.luckyTargetTonight = null;
+    gameState.luckyTonightVerdict = null;
+    gameState.lampTonight = null;
+    gameState.lampTonightVerdict = null;
+    gameState.mirrorTonight = null;
+    gameState.mirrorTonightRole = null;
+    gameState.beautyTonight = null;
+    gameState.dreamTonight = null;
+    gameState.hwKnifeTonight = null;
+    gameState.hwMirrorTonight = null;
+    gameState.hwMirrorTonightRole = null;
+    gameState.hiddenWolfSeerTonight = null;
+    gameState.hiddenWolfSeerTonightVerdict = null;
+    gameState.hwPoisonTonight = null;
+    gameState.hwGuardTonight = null;
+    gameState.hiddenWolfDream = null;
+    // 换天：投票行 / 自定义技能行 / 警上退水勾选 清空
     ['vote-sheriff-list', 'sheriff-pk-list', 'vote-exile-list', 'exile-pk-list', 'custom-skill-list']
         .forEach(id => { let el = document.getElementById(id); if (el) el.innerHTML = ''; });
     document.querySelectorAll('.cb-up, .cb-down').forEach(cb => { cb.checked = false; });
@@ -2757,13 +2768,15 @@ function summarizeVotes(containerId, title, eligibleVoters) {
     return text;
 }
 
-function createNumPad(groupName, disabledNum = null, disabledNum2 = null) {
+function createNumPad(groupName, disabledNum = null, disabledNum2 = null, selected = null) {
     let html = "";
     for (let i = 1; i <= gameState.players; i++) {
         let dis = (i === disabledNum || i === disabledNum2 || gameState.deadHistory.has(i) || isUntargetable(i)) ? "disabled" : "";
-        html += `<button class="btn-num" ${dis} onclick="selectBtn(this, '${groupName}', ${i})">${i}</button>`;
+        let sel = (selected !== null && i === selected) ? " selected" : "";
+        html += `<button class="btn-num${sel}" ${dis} onclick="selectBtn(this, '${groupName}', ${i})">${i}</button>`;
     }
-    html += `<button class="btn-num btn-num-empty" onclick="selectBtn(this, '${groupName}', '无')">空</button>`;
+    let emptySel = (selected === '无') ? " selected" : "";
+    html += `<button class="btn-num btn-num-empty${emptySel}" onclick="selectBtn(this, '${groupName}', '无')">空</button>`;
     return html;
 }
 
@@ -2856,6 +2869,15 @@ function selectBtn(btn, groupName, val) {
     }
     parent.setAttribute('data-val', val);
 
+    // 同步本夜基础技能状态进 gameState（单一数据源）
+    if (groupName === 'wolf') gameState.wolfTonight = val;
+    if (groupName === 'guard') gameState.guardTonight = val;
+    if (groupName === 'poison') gameState.poisonTonight = toSeatNum(val);
+    if (groupName === 'dreamer') gameState.dreamTonight = toSeatNum(val);
+    if (groupName === 'hwKnife') gameState.hwKnifeTonight = toSeatNum(val);
+    if (groupName === 'hwPoison') gameState.hwPoisonTonight = toSeatNum(val);
+    if (groupName === 'hwGuard') gameState.hwGuardTonight = toSeatNum(val);
+
     // 女巫每晚只能一瓶药：选定毒药（非【空】）就自动取消解药（含 gameState.witchHealActive）
     if (groupName === 'poison' && val !== '无') {
         gameState.witchHealActive = false;
@@ -2868,46 +2890,49 @@ function selectBtn(btn, groupName, val) {
     }
 
     // 预言家：选定号码后自动判定金水 / 查杀（结论当场固化，不随后续转化改变）
-    let seerBox = document.getElementById('seer-result-box');
-    if (groupName === 'seer' && seerBox) {
+    if (groupName === 'seer') {
+        let seerBox = document.getElementById('seer-result-box');
         let valEl = document.getElementById('seer-result-val');
-        if (valEl) {
-            if (val === '无') {
-                valEl.value = '';
-                gameState.seerTonight = null;
-                gameState.seerTonightVerdict = null;
-                seerBox.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>';
-            } else {
-                let v = seerVerdict(parseInt(val));
-                valEl.value = v;
-                gameState.seerTonight = parseInt(val);
-                gameState.seerTonightVerdict = v;   // 固化结论
-                seerBox.innerHTML = `${val}号 = ${verdictLabel(parseInt(val))}`;
-            }
+        if (val === '无') {
+            gameState.seerTonight = null;
+            gameState.seerTonightVerdict = null;
+            if (valEl) valEl.value = '';
+            if (seerBox) seerBox.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>';
+        } else {
+            let t = parseInt(val);
+            let v = seerVerdict(t);
+            gameState.seerTonight = t;
+            gameState.seerTonightVerdict = v;
+            if (valEl) valEl.value = v;
+            if (seerBox) seerBox.innerHTML = `${val}号 = ${verdictLabel(t)}`;
         }
     }
 
-    let luckyGood = document.getElementById('lucky-result-box');
-    if (groupName === 'lucky' && luckyGood) {
+    if (groupName === 'lucky') {
+        gameState.luckyTargetTonight = toSeatNum(val);
+        let luckyGood = document.getElementById('lucky-result-box');
         let valEl = document.getElementById('lucky-result-val');
-        if (valEl) {
-            if (val === '无') {
-                valEl.value = '';
-                luckyGood.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>';
-            } else {
-                valEl.value = seerVerdict(parseInt(val));
-                luckyGood.innerHTML = `${val}号 = ${verdictLabel(parseInt(val))}`;
-            }
+        if (val === '无') {
+            gameState.luckyTonightVerdict = null;
+            if (valEl) valEl.value = '';
+            if (luckyGood) luckyGood.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>';
+        } else if (gameState.luckySkill === '查验') {
+            let t = parseInt(val);
+            let v = seerVerdict(t);
+            gameState.luckyTonightVerdict = v;
+            if (valEl) valEl.value = v;
+            if (luckyGood) luckyGood.innerHTML = `${val}号 = ${verdictLabel(t)}`;
         }
     }
 
     // 骑士决斗：按对方真实阵营自动判定胜负，无需手点
-    if (groupName === 'knight' && document.getElementById('knight-result-val')) {
+    if (groupName === 'knight') {
         clearAutoExileResult();
         if (val === '无') {
             gameState.knightDuelTarget = null;
             gameState.knightDuelWon = null;
-            document.getElementById('knight-result-val').value = '';
+            let valEl = document.getElementById('knight-result-val');
+            if (valEl) valEl.value = '';
             updateKnightNotice('');
         } else {
             resolveKnightDuel(parseInt(val));
@@ -2915,20 +2940,21 @@ function selectBtn(btn, groupName, val) {
     }
 
     // ===== 石像鬼：侦查具体身份 =====
-    let gargBox = document.getElementById('gargoyle-result-box');
-    if (groupName === 'gargoyle' && gargBox) {
+    if (groupName === 'gargoyle') {
+        let gargBox = document.getElementById('gargoyle-result-box');
         if (val === '无') {
             gameState.gargoyleScouted = null;
-            gargBox.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实身份</span>';
+            if (gargBox) gargBox.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实身份</span>';
         } else {
             gameState.gargoyleScouted = parseInt(val);
-            gargBox.innerHTML = `侦查: ${val}号 = ${autoRoleLabel(parseInt(val))}`;
+            if (gargBox) gargBox.innerHTML = `侦查: ${val}号 = ${autoRoleLabel(parseInt(val))}`;
         }
     }
 
     // ===== 狼美人：选定今夜恋人（出局时殉情，由 recalc 统一结算） =====
     if (groupName === 'beauty') {
-        gameState.beautyCharmed = (val === '无') ? null : parseInt(val);
+        gameState.beautyTonight = toSeatNum(val);
+        gameState.beautyCharmed = toSeatNum(val);
         // 战报只报「发动魅惑」的那一晚：没重新魅惑就不该每天重复出现
         gameState.beautyCharmDay = (val === '无') ? null : gameState.day;
         recalcAutoNightDeaths();
@@ -3030,17 +3056,21 @@ function selectBtn(btn, groupName, val) {
     }
 
     // 灯影预言家：选定号码后自动出（与真实相反的）结论
-    let lampBox = document.getElementById('lamp-result-box');
-    if (groupName === 'lamp' && lampBox) {
+    if (groupName === 'lamp') {
+        let lampBox = document.getElementById('lamp-result-box');
         let valEl = document.getElementById('lamp-result-val');
-        if (valEl) {
-            if (val === '无') {
-                valEl.value = '';
-                lampBox.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定（验狼出金水，阵营算平民）</span>';
-            } else {
-                valEl.value = lampVerdict(parseInt(val));
-                lampBox.innerHTML = `${val}号 = ${lampVerdictLabel(parseInt(val))}`;
-            }
+        if (val === '无') {
+            gameState.lampTonight = null;
+            gameState.lampTonightVerdict = null;
+            if (valEl) valEl.value = '';
+            if (lampBox) lampBox.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定（验狼出金水，阵营算平民）</span>';
+        } else {
+            let t = parseInt(val);
+            let lv = lampVerdict(t);
+            gameState.lampTonight = t;
+            gameState.lampTonightVerdict = lv;
+            if (valEl) valEl.value = lv;
+            if (lampBox) lampBox.innerHTML = `${val}号 = ${lampVerdictLabel(t)}`;
         }
     }
 
@@ -3049,6 +3079,23 @@ function selectBtn(btn, groupName, val) {
     //   狼人用不了礼物、也不会知道自己被赐予过，商人当夜直接被弹死）
     if (groupName === 'merchant') {
         if (gameState.merchantGiftUsed) { renderTrackerUI(); return; }   // 已换天锁死：点号码 / 点【空】都不再变
+        if (val === '无') {
+            gameState.merchantTargetTonight = null;
+            gameState.luckySeat = null;
+            gameState.luckySkill = null;
+            gameState.luckyTargetTonight = null;
+            gameState.luckyTonightVerdict = null;
+        } else {
+            const t = parseInt(val);
+            gameState.merchantTargetTonight = t;
+            gameState.luckySeat = t;
+            if (gameState.merchantPendingGift) {
+                gameState.luckySkill = gameState.merchantPendingGift;
+                gameState.luckyUsed = false;
+            }
+            gameState.luckyTargetTonight = null;
+            gameState.luckyTonightVerdict = null;
+        }
         updateLuckySlot();
         recalcAutoNightDeaths();
     }
@@ -3191,14 +3238,15 @@ function selectBtn(btn, groupName, val) {
         renderGameStatus();
     }
 
-    // 魔镜少女：选定号码后自动标注其真实身份（当场固化，跨天/转化均不改写）
-    if (groupName === 'mirror' && document.getElementById('mirror-result-box')) {
+    // 魔镜少女：选定号码后自动标注其真实身份（当场固化进 mirrorTonight，跨天转入 lastMirrorChecked）
+    if (groupName === 'mirror') {
         if (val === '无') {
-            gameState.lastMirrorChecked = null;
-            gameState.lastMirrorCheckedRole = null;
+            gameState.mirrorTonight = null;
+            gameState.mirrorTonightRole = null;
         } else {
-            gameState.lastMirrorChecked = parseInt(val);   // 同夜即固化，供整页重绘时保持结果
-            gameState.lastMirrorCheckedRole = checkRoleOf(parseInt(val));   // 固化验出的身份
+            const t = parseInt(val);
+            gameState.mirrorTonight = t;
+            gameState.mirrorTonightRole = checkRoleOf(t);
         }
         showAutoResult('mirror-result-box', val);
     }
@@ -3209,8 +3257,16 @@ function selectBtn(btn, groupName, val) {
         else applyMimic(parseInt(val));
     }
 
-    // 觉醒隐狼 · 模仿魔镜少女后的查验：同样自动标注
-    if (groupName === 'hwMirror' && document.getElementById('hw-mirror-result')) {
+    // 觉醒隐狼 · 模仿魔镜少女后的查验：同样自动标注并固化进 hwMirrorTonight
+    if (groupName === 'hwMirror') {
+        if (val === '无') {
+            gameState.hwMirrorTonight = null;
+            gameState.hwMirrorTonightRole = null;
+        } else {
+            const t = parseInt(val);
+            gameState.hwMirrorTonight = t;
+            gameState.hwMirrorTonightRole = checkRoleOf(t);
+        }
         showAutoResult('hw-mirror-result', val);
     }
 
@@ -3253,6 +3309,7 @@ function toggleWitchHeal(btn) {
         btn.textContent = "已用解药(点此取消)";
         btn.setAttribute('data-val', '用药');
         gameState.witchHealActive = true;
+        gameState.poisonTonight = null;
         // 每晚只能一瓶药：用了解药就自动清空毒药号码盘及按钮高亮
         let p = document.getElementById('tracker-poison');
         if (p) {
@@ -3268,25 +3325,23 @@ function toggleWitchHeal(btn) {
 function selectGift(btn, gift) {
     document.querySelectorAll('#merchant-gift-choice .btn-gift').forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
-    document.getElementById('merchant-gift-val').value = gift;
+    let giftInput = document.getElementById('merchant-gift-val');
+    if (giftInput) giftInput.value = gift;
     gameState.merchantPendingGift = gift;
+    if (gameState.luckySeat != null && !gameState.merchantGiftUsed) {
+        gameState.luckySkill = gift;
+        gameState.luckyUsed = false;
+        gameState.luckyTargetTonight = null;
+        gameState.luckyTonightVerdict = null;
+    }
     updateLuckySlot();
+    recalcAutoNightDeaths();
 }
 
-// 商人面板下的【幸运儿】区块：选了目标就即时出现
+// 商人面板下的【幸运儿】区块：完全由 gameState 单一数据源驱动
 function updateLuckySlot() {
     let slot = document.getElementById('lucky-slot');
     if (!slot) return;
-
-    let pad = document.getElementById('tracker-merchant');
-    let targetVal = pad ? pad.getAttribute('data-val') : null;
-    let giftEl = document.getElementById('merchant-gift-val');
-    let gift = giftEl ? giftEl.value : '';
-
-    if (targetVal && targetVal !== '无') {
-        gameState.luckySeat = parseInt(targetVal);
-        if (gift) { gameState.luckySkill = gift; gameState.luckyUsed = false; }
-    }
 
     // 【规则】礼物送给狼人 -> 狼人根本用不了礼物、也不会知道自己被赐予过东西，
     //   商人当夜会被直接弹死（换天战报里有记载）。所以这种情况下【不生成幸运儿技能面板】。
@@ -3322,47 +3377,43 @@ function buildLuckyActionUI() {
         return head + `<div style="font-size:12px; color:#e67e22;">请在上方选择赐予的礼物</div></div>`;
     }
 
-    // 查验类礼物同样自动判定，不再需要法官手动点
+    // 查验类礼物同样自动判定，且从 gameState 还原当前选择（整页重绘不丢失）
     let resUI = '';
     if (gameState.luckySkill === '查验') {
+        const lt = gameState.luckyTargetTonight;
+        const lv = lt != null ? (gameState.luckyTonightVerdict || seerVerdict(lt)) : '';
+        const boxBody = lt != null
+            ? `${lt}号 = ${verdictLabel(lt)}`
+            : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>';
         resUI = `
         <div id="lucky-result-box" style="margin-top:8px; font-size:14px;">
-            <span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>
+            ${boxBody}
         </div>
-        <input type="hidden" id="lucky-result-val" value="">`;
+        <input type="hidden" id="lucky-result-val" value="${lv}">`;
     }
     // 可选范围：【查验】不能验自己；【守护】/【毒药】可以对自己用
     return head + `
-        <div id="tracker-lucky" class="num-pad">${createNumPad('lucky',
-            gameState.luckySkill === '查验' ? gameState.luckySeat : null)}</div>
+        <div id="tracker-lucky" class="num-pad"${padAttr(gameState.luckyTargetTonight)}>${createNumPad('lucky',
+            gameState.luckySkill === '查验' ? gameState.luckySeat : null, null, gameState.luckyTargetTonight)}</div>
         ${resUI}
     </div>`;
 }
 
-// ==================== 夜间死亡自动联动 ====================
-// 由「狼刀 / 女巫毒 / 女巫解药 / 守卫守护 / 摄梦人 / 奇迹商人被弹死」反推本夜倒牌名单
-function padVal(id) {
-    let p = document.getElementById(id);
-    return p ? p.getAttribute('data-val') : null;
-}
-
+// ==================== 夜间死亡自动联动（100% 读取 gameState 单一数据源） ====================
 function recalcAutoNightDeaths() {
     if (!gameState.autoNightDeaths) gameState.autoNightDeaths = new Set();
     if (!gameState.manualNightDeaths) gameState.manualNightDeaths = new Set();
     let next = new Set();
     let cause = {};
 
-    const healBtn = document.getElementById('btn-witch-heal');
-    const healed = !!(gameState.witchHealActive || (healBtn && healBtn.getAttribute('data-val') === '用药'));
-    const num = id => { let v = padVal(id); return (v && v !== '无') ? parseInt(v) : null; };
-    const wolf = num('tracker-wolf'), poison = num('tracker-poison');
-    const guard = num('tracker-guard'), merchant = num('tracker-merchant');
-    const dream = num('tracker-dreamer');
-    const hwDream = num('tracker-hw-dream');   // 觉醒隐狼模仿摄梦人后的梦游者
-    const hwKnife = num('tracker-hw-knife'), hwPoison = num('tracker-hw-poison');
-    const hwGuard = num('tracker-hw-guard');   // 觉醒隐狼模仿守卫后的守护目标
-    // 幸运儿礼物的毒药 / 守护同样在夜间结算
-    const luckyVal = num('tracker-lucky');
+    const healed = !!gameState.witchHealActive;
+    const wolf = toSeatNum(gameState.wolfTonight), poison = gameState.poisonTonight;
+    const guard = toSeatNum(gameState.guardTonight), merchant = gameState.merchantTargetTonight;
+    const dream = gameState.dreamTonight;
+    const hwDream = gameState.hiddenWolfDream;
+    const hwKnife = gameState.hwKnifeTonight, hwPoison = gameState.hwPoisonTonight;
+    const hwGuard = gameState.hwGuardTonight;
+    const luckyVal = gameState.luckyTargetTonight;
     const luckyPoison = (gameState.luckySkill === '毒药') ? luckyVal : null;
     const luckyGuard = (gameState.luckySkill === '守护') ? luckyVal : null;
 
@@ -3420,12 +3471,12 @@ function recalcAutoNightDeaths() {
     // 恶灵骑士反弹：被【查验】（预言家 / 灯影 / 魔镜）时，改为查验者出局
     if (gameState.evilKnightSeat) {
         let checkers = [
-            { id: 'tracker-seer', seat: gameState.seerSeat },
-            { id: 'tracker-lamp', seat: gameState.lampSeat },
-            { id: 'tracker-mirror', seat: gameState.mirrorSeat }
+            { target: gameState.seerTonight, seat: gameState.seerSeat },
+            { target: gameState.lampTonight, seat: gameState.lampSeat },
+            { target: gameState.mirrorTonight, seat: gameState.mirrorSeat }
         ];
         checkers.forEach(c => {
-            if (num(c.id) === gameState.evilKnightSeat && c.seat && !absImmune(c.seat)) {
+            if (c.target === gameState.evilKnightSeat && c.seat && !absImmune(c.seat)) {
                 next.add(c.seat);
                 cause[c.seat] = 'reflect';
             }
@@ -3582,12 +3633,11 @@ function recalcAutoNightDeaths() {
 function updateDreamHint() {
     let box = document.getElementById('dream-hint');
     if (!box) return;
-    const num = id => { let v = padVal(id); return (v && v !== '无') ? parseInt(v) : null; };
-    const dream = num('tracker-dreamer');
+    const dream = gameState.dreamTonight;
     // 连梦判定（与隐狼摄梦人互通）：本晚梦游者若等于上一晚任何一方梦过的人 -> 出局
     const prevDreams = [gameState.lastDreamed, gameState.hiddenWolfLastDream].filter(x => x != null);
     let txt = '';
-    if (dream === null) {
+    if (dream === null || dream === undefined) {
         if (gameState.lastDreamed) {
             txt = `<span style="color:#7f8c8d;">昨夜梦游者为 ${gameState.lastDreamed}号</span>`;
         }
@@ -3606,12 +3656,11 @@ function updateDreamHint() {
 function updateHwDreamHint() {
     let box = document.getElementById('hw-dream-hint');
     if (!box) return;
-    const num = id => { let v = padVal(id); return (v && v !== '无') ? parseInt(v) : null; };
-    const dream = num('tracker-hw-dream');
+    const dream = gameState.hiddenWolfDream;
     // 连梦判定：本晚的梦游者若等于上一晚任何一方（隐狼/摄梦人）梦过的人 -> 出局
     const prevDreams = [gameState.lastDreamed, gameState.hiddenWolfLastDream].filter(x => x != null);
     let txt = '';
-    if (dream === null) {
+    if (dream === null || dream === undefined) {
         if (gameState.hiddenWolfLastDream) {
             txt = `<span style="color:#7f8c8d;">昨夜梦游者为 ${gameState.hiddenWolfLastDream}号</span>`;
         }
@@ -3689,10 +3738,11 @@ function buildShootPanels() {
             </div>`;
             return;
         }
+        const sTarget = (gameState.shotTarget && gameState.shotTarget[s]) || null;
         html += `
         <div class="action-group" style="border-left-color:#d35400; background:#fff8f2; margin-top:15px;">
             <span class="action-title">🔫 [${s}号 ${roleTextOf(s)}] 出局翻牌开枪带走:</span>
-            <div id="tracker-shot-${s}" class="num-pad">${createNumPad('shot' + s, s)}</div>
+            <div id="tracker-shot-${s}" class="num-pad"${padAttr(sTarget)}>${createNumPad('shot' + s, s, null, sTarget)}</div>
             <small style="color:#7f8c8d; font-size:12px;">选定号码后自动勾选出局，留空=不开枪；被枪带走者仍可连环开枪</small>
         </div>`;
     });
@@ -3708,10 +3758,11 @@ function buildShootPanels() {
                 <div style="font-size:12px; color:#7f8c8d; margin-top:4px;">❌ 非正常死亡，不能翻牌开枪。</div>
             </div>`;
         } else {
+            const hwTarget = (gameState.shotTarget && gameState.shotTarget['hw']) || null;
             html += `
             <div class="action-group" style="border-left-color:#d35400; margin-top:15px; background:#fff8f2;">
                 <span class="action-title">🔫 [${hw}号 觉醒隐狼·猎人] 出局枪击带走:</span>
-                <div id="tracker-hw-hunter" class="num-pad">${createNumPad('hwHunter', hw)}</div>
+                <div id="tracker-hw-hunter" class="num-pad"${padAttr(hwTarget)}>${createNumPad('hwHunter', hw, null, hwTarget)}</div>
                 <small style="color:#7f8c8d; font-size:12px;">选定号码后自动勾选出局，留空=不开枪</small>
             </div>`;
         }
@@ -3726,7 +3777,7 @@ function buildShootPanels() {
             pads += `
             <div style="margin-bottom:6px;">
                 <span style="font-size:13px; font-weight:bold;">爪击目标 ${i + 1}:</span>
-                <div id="tracker-awaken-wk-shot-${i}" class="num-pad">${createNumPadSelected('awakenWKShot' + i, awk, shots[i])}</div>
+                <div id="tracker-awaken-wk-shot-${i}" class="num-pad"${padAttr(shots[i] || null)}>${createNumPadSelected('awakenWKShot' + i, awk, shots[i])}</div>
             </div>`;
         }
         html += `
@@ -3739,20 +3790,10 @@ function buildShootPanels() {
     return html;
 }
 
-// 局部刷新翻牌开枪面板，并还原法官已选定的枪击目标
+// 局部刷新翻牌开枪面板（buildShootPanels 已直接从 gameState.shotTarget 渲染选中态与 data-val）
 function refreshShootPanels() {
     let box = document.getElementById('shoot-panels-box');
-    if (!box) return;
-    box.innerHTML = buildShootPanels();
-    Object.keys(gameState.shotTarget || {}).forEach(k => {
-        let pad = document.getElementById(k === 'hw' ? 'tracker-hw-hunter' : 'tracker-shot-' + k);
-        if (!pad) return;
-        let v = gameState.shotTarget[k];
-        pad.setAttribute('data-val', v);
-        Array.from(pad.getElementsByClassName('btn-num')).forEach(b => {
-            if (b.textContent === String(v)) b.classList.add('selected');
-        });
-    });
+    if (box) box.innerHTML = buildShootPanels();
 }
 
 // 选定枪击目标：自动勾选出局，并标记死因为「被枪带走」（不能再开枪）
@@ -4183,10 +4224,15 @@ function cancelMimic() {
 // 清空隐狼模仿产生的所有一次性/跨天状态（切换或撤销模仿时调用）
 function resetMimicState() {
     gameState.hiddenWolfExtraKnifeUsed = false;
+    gameState.hwKnifeTonight = null;
     gameState.hiddenWolfPoisonUsed = false;
+    gameState.hwPoisonTonight = null;
     gameState.hiddenWolfHunterShot = false;
     gameState.hiddenWolfLastGuard = null;
+    gameState.hwGuardTonight = null;
     gameState.hiddenWolfLastMirror = null;
+    gameState.hwMirrorTonight = null;
+    gameState.hwMirrorTonightRole = null;
     gameState.hiddenWolfSeerTonight = null;
     gameState.hiddenWolfSeerTonightVerdict = null;
     gameState.hiddenWolfLastSeer = null;
@@ -4227,7 +4273,7 @@ function buildHiddenWolfBody() {
     if (!mimicLocked) {
         html += `
         <div style="font-size:13px; font-weight:bold; margin-bottom:4px;">🎭 选择一名玩家进行模仿（立刻获得其身份，第二夜起获得其技能）:</div>
-        <div id="tracker-mimic" class="num-pad">${createNumPadSelected('mimic', s, m)}</div>`;
+        <div id="tracker-mimic" class="num-pad"${padAttr(m)}>${createNumPadSelected('mimic', s, m)}</div>`;
         if (!m) return html;
     }
 
@@ -4249,9 +4295,9 @@ function buildHiddenWolfBody() {
 // 按模仿到的身份生成对应的技能面板
 function buildMimicSkillUI(role) {
     const s = gameState.hiddenWolfSeat;
-    const box = (title, padId, group, tip, extra) => `
+    const box = (title, padId, group, tip, extra, sel) => `
         <div style="font-size:13px; font-weight:bold; margin:6px 0 4px 0;">${title}</div>
-        <div id="${padId}" class="num-pad">${createNumPad(group, s, extra)}</div>
+        <div id="${padId}" class="num-pad"${padAttr(sel)}>${createNumPad(group, s, extra, sel)}</div>
         ${tip ? `<div style="font-size:12px; color:#7f8c8d; margin-top:4px;">${tip}</div>` : ''}`;
 
     if (role.includes('狼')) {
@@ -4261,24 +4307,28 @@ function buildMimicSkillUI(role) {
         if (gameState.hiddenWolfExtraKnifeUsed) {
             return `<div style="font-size:12px; color:#e74c3c;">额外的一次性狼刀已使用。</div>`;
         }
-        return box('🔪 额外一次性狼刀:', 'tracker-hw-knife', 'hwKnife', '与常规狼刀分开记录');
+        return box('🔪 额外一次性狼刀:', 'tracker-hw-knife', 'hwKnife', '与常规狼刀分开记录', null, gameState.hwKnifeTonight);
     }
     if (role.includes('魔镜少女')) {
         let last = gameState.hiddenWolfLastMirror;
+        let cur = gameState.hwMirrorTonight;
+        let resHtml = cur != null
+            ? `${cur}号 = ${trueRoleLabel(cur)}`
+            : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实身份</span>';
         return box('🪞 每晚查验一名玩家的具体身份:', 'tracker-hw-mirror', 'hwMirror',
-            last ? `${last}号不可连查` : '', last)
-            + `<div id="hw-mirror-result" style="margin-top:6px;"><span style="color:#7f8c8d; font-size:12px;">选定号码后自动显示其真实身份</span></div>`;
+            last ? `${last}号不可连查` : '', last, cur)
+            + `<div id="hw-mirror-result" style="margin-top:6px;">${resHtml}</div>`;
     }
     if (role.includes('女巫')) {
         if (gameState.hiddenWolfPoisonUsed) {
             return `<div style="font-size:12px; color:#e74c3c;">毒药已用尽。</div>`;
         }
-        return box('🧪 拥有一瓶毒药（使其夜间出局）:', 'tracker-hw-poison', 'hwPoison', '一次性');
+        return box('🧪 拥有一瓶毒药（使其夜间出局）:', 'tracker-hw-poison', 'hwPoison', '一次性', null, gameState.hwPoisonTonight);
     }
     if (role.includes('守卫')) {
         let last = gameState.hiddenWolfLastGuard;
         return box('🛡️ 每晚守护一名玩家:', 'tracker-hw-guard', 'hwGuard',
-            last ? `${last}号不可连守` : '', last);
+            last ? `${last}号不可连守` : '', last, gameState.hwGuardTonight);
     }
     if (role.includes('猎人')) {
         if (gameState.hiddenWolfHunterShot) {
@@ -4289,14 +4339,18 @@ function buildMimicSkillUI(role) {
     // 【模仿预言家】每晚查验一名玩家是好人还是狼人（金水/查杀）
     if (role.includes('预言家')) {
         let last = gameState.hiddenWolfLastSeer;
+        let cur = gameState.hiddenWolfSeerTonight;
+        let resHtml = cur != null
+            ? `${cur}号 = ${verdictLabel(cur)}`
+            : '<span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span>';
         return box('🔮 每晚查验一名玩家是好是狼:', 'tracker-hw-seer', 'hwSeer',
-            last ? `${last}号不可连查` : '', last)
-            + `<div id="hw-seer-result" style="margin-top:6px;"><span style="color:#7f8c8d; font-size:12px;">选定号码后自动判定金水 / 查杀</span></div>`;
+            last ? `${last}号不可连查` : '', last, cur)
+            + `<div id="hw-seer-result" style="margin-top:6px;">${resHtml}</div>`;
     }
     // 【模仿摄梦人】摄梦一名玩家：免疫夜间伤害；连续两晚成为梦游者出局；自己出局对方也出局
     // 与真摄梦人一致：可以连续摄梦（连续两晚同一人才触发梦游出局）
     if (role.includes('摄梦人')) {
-        return box('💤 摄梦一名玩家（免疫夜间伤害）:', 'tracker-hw-dream', 'hwDream', '')
+        return box('💤 摄梦一名玩家（免疫夜间伤害）:', 'tracker-hw-dream', 'hwDream', '', null, gameState.hiddenWolfDream)
             + `<div id="hw-dream-hint" style="margin-top:6px; font-size:12px;"></div>`;
     }
     // 【模仿熊】无额外技能，但参与双熊咆哮判定（由熊面板统一处理）
@@ -4330,7 +4384,8 @@ function resolveKnightDuel(targetSeat) {
 
     gameState.knightDuelTarget = targetSeat;
     gameState.knightDuelWon = won;
-    document.getElementById('knight-result-val').value = won ? '成功' : '失败';
+    let knightValEl = document.getElementById('knight-result-val');
+    if (knightValEl) knightValEl.value = won ? '成功' : '失败';
 
     let outSeat = won ? targetSeat : knight;
     gameState.dayCause[outSeat] = 'duel';   // 决斗出局属于正常死亡，可以翻牌开枪
@@ -4343,6 +4398,7 @@ function resolveKnightDuel(targetSeat) {
 }
 
 function updateKnightNotice(html) {
+    gameState.knightNoticeHtml = html || '';
     let box = document.getElementById('knight-notice');
     if (box) box.innerHTML = html || '';
 }
@@ -4592,8 +4648,6 @@ function undoConvert() {
     gameState.convertedOriginalRole = null;
     gameState.convertedArmed = false;
     gameState.awakenGargoyleConvertedDay = null;
-    let p = document.getElementById('tracker-awaken-gargoyle');
-    if (p) p.removeAttribute('data-val');
     syncConvertedArmed();
     renderTrackerUI();
 }

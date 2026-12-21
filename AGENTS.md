@@ -16,7 +16,7 @@
 ### `tracker.js` 快速行号索引（直接按行读取，免全文件搜索）
 - **L1–116**：死因常量（`CAUSE_TEXT` / `SHOOTABLE_CAUSES`）、身份与查验判定函数（`roleTextOf` / `isWolfRole` / `effectiveRoleOf` / `checkRoleOf` / `seerVerdict` / `lampVerdict` / `graveCampLabel`）
 - **L118–408**：`initTracker()` 与 `gameState` 完整字段定义
-- **L410–560**：存活/投票资格计算、号码盘与输入区快照还原（`snapshotNumPads` / `snapshotInputRegions`）
+- **L410–550**：存活/投票资格计算、号码盘单向 `data-val` 输出辅助 `padAttr`、动态输入区快照还原（`snapshotInputRegions`）
 - **L562–1191**：`renderTrackerUI(freshStart)` 主渲染（含内嵌常驻槽 `#lucky-slot`、`#bear-panel`、`#white-cat-panel`、`#hw-white-cat-panel`、`#shoot-panels-box`、`#badge-flow-box`、`#pufferfish-panel`、`#hw-pufferfish-panel`）
 - **L1194–1489**：白猫、河豚、隐狼·河豚局部刷新与翻牌/撤回逻辑
 - **L1500–2099**：死亡盘（`toggleDeathBtn` / `clearDeathBtns`）、`updateDaytimeLinks`、警长竞选与放逐投票/平票 PK、`applyExileResult` / `clearAutoExileResult`
@@ -65,7 +65,7 @@ node smoke-test.js --rounds=3 --quiet   # 阶段收尾连跑 3 轮随机座次�
 
 ### 3. 渲染、快照与状态同步铁律
 - **严禁循环递归**：`renderTrackerUI()` 末尾会调 `recalcAutoNightDeaths()`，故 `recalcAutoNightDeaths()` 内**严禁**再调 `renderTrackerUI()`，只能调局部刷新函数。
-- **快照与新局逃逸口**：`renderTrackerUI(freshStart)` 重绘前快照 `.num-pad` 与投票/警上/自定义行（`<select>` 按值存，禁存 `innerHTML`）；**仅 `initTracker()` 传 `freshStart=true` 跳过快照**。`advanceDay()` 换天必须在调 `renderTrackerUI()` 前主动清空旧 DOM 残留。独立按钮（如 `btn-witch-heal`）须靠 `gameState` 字段（`witchHealActive`）跨重绘持久化。
+- **单一数据源与输入区快照**：**所有角色技能与号码盘均以 `gameState` 为唯一数据源**（`renderTrackerUI` 单向从 `gameState` 渲染选中态与 `data-val`，已彻底废除 `snapshotNumPads`/`padVal`/`getVal`）；仅动态增删的投票行/警上勾选/自定义技能行使用 `snapshotInputRegions`（`<select>` 按值存，禁存 `innerHTML`；仅 `initTracker()` 传 `freshStart=true` 跳过快照，`advanceDay()` 换天前主动清空这 5 个列表容器）。
 - **出局变动全入口联动**：改动出局名单的入口（`toggleDeathBtn`、`clearDeathBtns`、`applyExileResult`、`markDayDeath`、`resolveShot`、`recalcAutoNightDeaths`）必须同步刷新结算、枪面板、愚者/白猫/狼美人/觉醒狼美人/白天技能盘。
 - **多目标白天出局**：`applyExileResult()` 会先 `clearAutoExileResult()`（仅保留 `dayCause==='gun'`），一次标记多人必须用 `markDayDeath(seat, cause)` 或直接写 `todayExilePicks` + `dayCause`。
 - **文本读取与样式断言**：禁用 `innerText`（用 `textContent` / `option.text`）；静态小灰字内联样式须写紧凑无空格 `color:#7f8c8d; font-size:12px;`（`smoke-test.js` 精确匹配 `'font-size:12px'`）。

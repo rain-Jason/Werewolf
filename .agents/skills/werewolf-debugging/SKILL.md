@@ -67,8 +67,8 @@ node smoke-test.js                      # 完整逐条打印全部 ✅ 明细
 
 ## 四、高频 Bug 根因速查
 
-1. **点某技能后狼刀/投票/警上/解药丢失**：整页 `renderTrackerUI()` 重建了 `#tracker-night`。检查控件是否纳入 `snapshotNumPads` / `snapshotInputRegions` 或用 `gameState` 字段持久化（如 `witchHealActive`）；`<select>` 必须走 `add*Row()` + `setSelectValue()` 按值还原，禁存 `innerHTML`。
-2. **开新局残留上一局操作或开局有人出局**：`initTracker()` 必须清 DOM 残留并调 `renderTrackerUI(true)`；`advanceDay()` 换天重绘前必须清 `.num-pad[data-val]`、4 个投票列表、`custom-skill-list`、`.cb-up/.cb-down`。
+1. **点某技能后前面录的状态丢失**：所有角色技能与号码盘必须写入 `gameState` 并由渲染函数单向输出（严禁只改 DOM 不存 `gameState`，已废除 `snapshotNumPads`/`padVal`/`getVal`）；动态投票/自定义行由 `snapshotInputRegions` 保护（`<select>` 必须走 `add*Row()` + `setSelectValue()` 按值还原，禁存 `innerHTML`）。
+2. **开新局残留上一局操作或换天未清**：`initTracker()` 重置完整 `gameState`、清空投票/自定义行并调 `renderTrackerUI(true)`；`advanceDay()` 换天必须将所有 `*Tonight` 字段归 `null` 并清空 4 个投票列表、`custom-skill-list`、`.cb-up/.cb-down`。
 3. **递归栈溢出**：`renderTrackerUI()` 末尾调 `recalcAutoNightDeaths()`，故 `recalcAutoNightDeaths()` 内严禁调 `renderTrackerUI()`（改用 `refresh*Panel()`）。
 4. **出局联动漏触发**：检查全部出局改动口（`toggleDeathBtn`、`clearDeathBtns`、`applyExileResult`、`markDayDeath`、`resolveShot`、`recalcAutoNightDeaths`），尤其别漏投票自动结算出口 `applyExileResult()`。
 5. **多人出局互相冲掉**：`applyExileResult()` 会清 `autoExilePicks`（仅留 `dayCause==='gun'`）；同时标多人必须用 `markDayDeath(seat, cause)` 或直接写 `todayExilePicks` + `dayCause`。

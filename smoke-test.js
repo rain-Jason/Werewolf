@@ -2733,11 +2733,9 @@ scenarios.push(['[场景32] 奇迹商人给狼礼物不生成幸运儿面板 + �
     && !g3.allWolfSeats.includes(p.seat)).seat;
   const pickGift3 = (name) => Array.from(c3.d.querySelectorAll('#merchant-gift-choice .btn-gift'))
     .find(b => b.textContent.includes(name)).click();
-  const selfDisabled3 = () => {
-    pickPad(c3.d, 'tracker-merchant', good3);
-    return Array.from(c3.d.getElementById('tracker-lucky').children)
-      .find(b => b.textContent === String(good3)).disabled;
-  };
+  pickPad(c3.d, 'tracker-merchant', good3);
+  const selfDisabled3 = () => Array.from(c3.d.getElementById('tracker-lucky').children)
+    .find(b => b.textContent === String(good3)).disabled;
 
   pickGift3('查验');
   check('★ 礼物【查验】：不能验自己（自己的号码置灰）', selfDisabled3() === true);
@@ -2745,6 +2743,9 @@ scenarios.push(['[场景32] 奇迹商人给狼礼物不生成幸运儿面板 + �
   check('★ 礼物【守护】：可以守自己', selfDisabled3() === false);
   pickGift3('毒药');
   check('★ 礼物【毒药】：可以毒自己', selfDisabled3() === false);
+  pickPad(c3.d, 'tracker-merchant', good3);
+  check('★ 商人再次点击已选目标可直接取消赐予并收起幸运儿面板',
+    g3.luckySeat === null && !c3.d.getElementById('tracker-lucky'));
   c3.dom.window.close();
 
   // D) 幸运儿的「守护」礼物同样只挡刀、不挡毒
