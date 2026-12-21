@@ -10,8 +10,8 @@
 | `style.css` | 133 | 布局、配色（神职蓝 `.role-god` / 大狼红 `.role-wolf`）、号码盘、PK 面板与结算闪烁样式 |
 | `presets.js` | 113 | `gamePresets`（共 22 个预设，下标 `0..21`；仅 `[21]` 风声谍影显式带 `winMode: "屠城"`） |
 | `assigner.js` | 104 | 预设载入（`handlePresetChange` 动态生成预设专属角色并写 `data-count`）、洗牌发牌（`generateRoles`，唯一新局入口调 `initTracker(n, playerMap, presetWinMode)`） |
-| `tracker.js` | 5051 | **核心引擎**：`gameState` 状态机、面板渲染、自动倒牌与联动结算、投票/PK、胜负判定、35 桶完整复盘 |
-| `smoke-test.js` | 4351 | jsdom 自动化回归测试（50 个 `scenarios.push` 块，每次随机发牌跑 ~898–910 条断言），改动必跑 |
+| `tracker.js` | 5069 | **核心引擎**：`gameState` 状态机、面板渲染、自动倒牌与联动结算、投票/PK、胜负判定、35 桶完整复盘 |
+| `smoke-test.js` | 4369 | jsdom 自动化回归测试（50 个 `scenarios.push` 块，每次随机发牌跑 ~900–914 条断言），改动必跑 |
 
 ### `tracker.js` 快速行号索引（直接按行读取，免全文件搜索）
 - **L1–116**：死因常量（`CAUSE_TEXT` / `SHOOTABLE_CAUSES`）、身份与查验判定函数（`roleTextOf` / `isWolfRole` / `effectiveRoleOf` / `checkRoleOf` / `seerVerdict` / `lampVerdict` / `graveCampLabel`）
@@ -72,7 +72,12 @@ node smoke-test.js
 ## UI 红线与勿动约定
 
 - 原 6 神职（预言家/女巫/守卫/猎人/愚者/骑士）无色；扩展神职蓝 `.role-god`，大狼红 `.role-wolf`。
-- 静态提示统一 12px 小灰字，优先 1 行、最多 2 行；一次性技能当天可改/点【空】反悔，跨天固化锁定。
+- 静态提示统一 12px 小灰字，优先 1 行、最多 2 行。
+- **统一交互铁律（如无必要勿增实体）**：
+  - 单选号码盘常驻显示，支持「点他号直换、再次点击已选号或点【空】取消」；
+  - 多选盘（舞者、风声双石像鬼）支持「点已选取消、满额 FIFO 自动替换、点【清空】重置」；
+  - 无目标开关技能（女巫解药、觉醒摄梦人梦语出局、河豚/隐狼河豚翻牌）统一用**单按钮 `.selected` 高亮切换态**；
+  - 一次性技能当天可改、跨天置灰锁定，**严禁点选后隐藏盘面再额外生出独立的「撤回/撤销」按钮**。
 - **勿擅自改**：`gamePresets[16]`（10人局 `desc: "觉醒骑士"`）保持原名不动；骑士决斗成功仍保留白天放逐区；觉醒骑士戳中狼后决斗盘保持可点不置灰。
 
 ## 按需加载的 Workspace Skills

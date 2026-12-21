@@ -956,23 +956,20 @@ function renderTrackerUI(freshStart) {
     // 【风声谍影特化】两个觉醒石像鬼，各转一次（目标必须不同），最多 2 个转化者。
     // 一排序号盘直接点两个目标（第1个给座位小的石像鬼，第2个给座位大的石像鬼）。
     if (isFengshengBoard()) {
-        const candidates = convertedCandidates();
         const picks = gameState.fengshengConvertPicks || [];
         const aliveGargoyles = gameState.awakenGargoyleSeats.filter(s => !gameState.deadHistory.has(s));
         if (aliveGargoyles.length > 0) {
             const sorted = aliveGargoyles.slice().sort((a, b) => a - b);
-            const pickDone = picks.length >= 2;
-            const canUndo = pickDone && gameState.day === 1;   // 首夜可撤回
-            // 已选目标 -> 说明文字
+            const fsLocked = gameState.day > 1;
             const doneInfo = picks.map((p, i) => `${p}号→${sorted[i] != null ? sorted[i] + '号石像鬼' : ''}`).join('，');
+            const hintTxt = picks.length > 0
+                ? `已转化 ${doneInfo}${fsLocked ? '（已锁定）' : '（点已选取消，满 2 人再点新号自动替换）'}`
+                : (fsLocked ? '首夜未转化，已锁定' : '点选 2 个目标（狼人相邻的好人）；点已选可取消，跨天锁定');
             html += `
-            <div class="action-group" style="border-left-color: #6c3483; background:#faf5ff;">
-                <span class="action-title">🗿 觉醒石像鬼 · 选转化者（首夜，点两个）:</span>
-                ${pickDone
-                    ? `<div style="font-size:12px; color:#7f8c8d;">已转化 ${doneInfo}（各自归狼阵营，保留原技能）</div>
-                       ${canUndo ? `<button type="button" class="btn-num" style="margin-top:6px; width:auto; padding:5px 12px; color:#c0392b; border-color:#c0392b;" onclick="clearFengshengConvert()">↩ 撤回转化</button>` : ''}`
-                    : `<div id="tracker-fengsheng-gargoyle" class="num-pad">${createFengshengGargoylePad()}</div>
-                       <small style="color:#7f8c8d; font-size:12px;">点选 2 个目标（狼人相邻的好人）；选满 2 个即转化，首夜可撤回</small>`}
+            <div class="action-group" style="border-left-color: ${fsLocked ? '#95a5a6' : '#6c3483'}; background:${fsLocked ? '#f4f6f7' : '#faf5ff'};">
+                <span class="action-title">🗿 觉醒石像鬼 · 选转化者（首夜，点两个）${fsLocked ? '（已锁定）' : ''}:</span>
+                <div id="tracker-fengsheng-gargoyle" class="num-pad">${createFengshengGargoylePad(fsLocked)}</div>
+                <small style="color:#7f8c8d; font-size:12px;">${hintTxt}</small>
             </div>`;
         }
     } else {
@@ -981,18 +978,21 @@ function renderTrackerUI(freshStart) {
         const agSeat = gameState.awakenGargoyleSeat;
         const converted = gameState.convertedSeat;
         const convertedDone = converted != null;
-        // 首夜当天可撤回（跨天后固化）
-        const canUndo = convertedDone && gameState.awakenGargoyleConvertedDay === gameState.day;
-        // 转化目标：狼队（所有狼阵营玩家）左右相邻座次中的好人
+        // 首夜当天常驻选号盘可直换/点已选或【空】取消；跨天后整盘置灰锁死
+        const agLocked = convertedDone && gameState.awakenGargoyleConvertedDay != null
+            && gameState.day > gameState.awakenGargoyleConvertedDay;
         const candidates = convertedCandidates();
+        const seatList = (convertedDone && !candidates.includes(converted))
+            ? candidates.concat([converted]).sort((a, b) => a - b)
+            : candidates;
+        const hintTxt = convertedDone
+            ? `转化者 ${converted}号 已归狼阵营（不与狼队见面，出局按「转化者」露底）`
+            : `可选：狼队相邻的好人（${candidates.map(c => c + '号').join('、') || '无'}）`;
         html += `
-        <div class="action-group" style="border-left-color: #6c3483; background:#faf5ff;">
-            <span class="action-title">🗿 [${agSeat}号 觉醒石像鬼] ${convertedDone ? `已转化 ${converted}号` : '选转化者（首夜）'}:</span>
-            ${convertedDone
-                ? `<div style="font-size:12px; color:#7f8c8d;">转化者 ${converted}号 已归狼阵营（不与狼队见面，出局按「转化者」露底）</div>
-                   ${canUndo ? `<button type="button" class="btn-num" style="margin-top:6px; width:auto; padding:5px 12px; color:#c0392b; border-color:#c0392b;" onclick="undoConvert()">↩ 撤回转化（防误触）</button>` : ''}`
-                : `<div id="tracker-awaken-gargoyle" class="num-pad">${createSeatPad('awakenGargoyle', candidates)}</div>
-                   <small style="color:#7f8c8d; font-size:12px;">可选：狼队相邻的好人（${candidates.map(c => c + '号').join('、') || '无'}）</small>`}
+        <div class="action-group" style="border-left-color: ${agLocked ? '#95a5a6' : '#6c3483'}; background:${agLocked ? '#f4f6f7' : '#faf5ff'};">
+            <span class="action-title">🗿 [${agSeat}号 觉醒石像鬼] ${convertedDone ? `已转化 ${converted}号` : '选转化者（首夜）'}${agLocked ? '（已锁定）' : ''}:</span>
+            <div id="tracker-awaken-gargoyle" class="num-pad">${createSeatPadSelected('awakenGargoyle', seatList, converted, agLocked, agLocked)}</div>
+            <small style="color:#7f8c8d; font-size:12px;">${hintTxt}</small>
         </div>`;
     }
     }
@@ -1216,7 +1216,7 @@ function refreshPufferfishPanel() {
 
     const flipped = gameState.pufferfishFlipped;
 
-    // 河豚翻牌后：技能框显示「已翻牌」+ 撤回按钮（当天内可反悔）；跨天后消失
+    // 河豚翻牌后：单按钮切换为高亮选中态（当天内再次点击即可取消，无需独立撤回按钮）；跨天后消失
     if (flipped) {
         const killed = gameState.pufferfishKilledSeats || [];
         const sameDay = gameState.pufferfishFlipDay === gameState.day;
@@ -1224,8 +1224,7 @@ function refreshPufferfishPanel() {
             panel.innerHTML = `
             <div class="action-group" style="border-left-color: #d35400; background:#fff8f2; margin-top:12px;">
                 <span class="action-title">🐡 [${pfSeat}号 河豚] 翻牌带走投票者:</span>
-                <div style="font-size:12px; color:#7f8c8d; margin-top:4px;">已翻牌，带走 ${killed.length > 0 ? killed.join('、') + '号' : '无'}</div>
-                <button type="button" class="btn-num" style="width:auto; padding:6px 14px; margin-top:6px; color:#c0392b; border-color:#c0392b;" onclick="pufferfishUnflip()">↩ 撤回翻牌</button>
+                <button type="button" class="btn-num selected" style="width:auto; padding:6px 14px; margin-top:4px;" onclick="pufferfishUnflip()">🐡 已翻牌，带走 ${killed.length > 0 ? killed.join('、') + '号' : '无'}（点此取消）</button>
             </div>`;
         } else {
             panel.innerHTML = '';
@@ -1462,8 +1461,7 @@ function refreshHwPufferfishPanel() {
             panel.innerHTML = `
             <div class="action-group" style="border-left-color: #d35400; background:#fff8f2; margin-top:12px;">
                 <span class="action-title">🐡 [${hw}号 隐狼·河豚] 翻牌带走投票者:</span>
-                <div style="font-size:12px; color:#7f8c8d; margin-top:4px;">已翻牌，带走 ${killed.length > 0 ? killed.join('、') + '号' : '无'}</div>
-                <button type="button" class="btn-num" style="width:auto; padding:6px 14px; margin-top:6px; color:#c0392b; border-color:#c0392b;" onclick="hwPufferfishUnflip()">↩ 撤回翻牌</button>
+                <button type="button" class="btn-num selected" style="width:auto; padding:6px 14px; margin-top:4px;" onclick="hwPufferfishUnflip()">🐡 已翻牌，带走 ${killed.length > 0 ? killed.join('、') + '号' : '无'}（点此取消）</button>
             </div>`;
         } else {
             panel.innerHTML = '';
@@ -2814,12 +2812,12 @@ function createSeatPad(groupName, seats) {
     return html;
 }
 
-// 限定座位 + 预选中（亲传狼王爪后仍显示已选，法官点【空】即可收回）
-function createSeatPadSelected(groupName, seats, selected) {
+// 限定座位 + 预选中（支持跨天整盘置灰锁死）
+function createSeatPadSelected(groupName, seats, selected, lockNumbers, lockEmpty) {
     let html = seats.map(s =>
-        `<button class="btn-num${s === selected ? ' selected' : ''}" onclick="selectBtn(this, '${groupName}', ${s})">${s}</button>`
+        `<button class="btn-num${s === selected ? ' selected' : ''}" ${lockNumbers ? 'disabled' : ''} onclick="selectBtn(this, '${groupName}', ${s})">${s}</button>`
     ).join('');
-    html += `<button class="btn-num btn-num-empty" onclick="selectBtn(this, '${groupName}', '无')">空</button>`;
+    html += `<button class="btn-num btn-num-empty" ${lockEmpty ? 'disabled' : ''} onclick="selectBtn(this, '${groupName}', '无')">空</button>`;
     return html;
 }
 
@@ -2848,12 +2846,19 @@ function awakenWKGrantLocked() {
 
 function selectBtn(btn, groupName, val) {
     let parent = btn.parentElement;
-    Array.from(parent.getElementsByClassName('btn-num')).forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
+    // 统一单选号码盘交互：再次点击当前已选中的号码 = 直接取消选择（等同于点【空】）
+    if (val !== '无' && btn.classList.contains('selected') && btn.textContent === String(val)) {
+        val = '无';
+        Array.from(parent.getElementsByClassName('btn-num')).forEach(b => b.classList.remove('selected'));
+    } else {
+        Array.from(parent.getElementsByClassName('btn-num')).forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+    }
     parent.setAttribute('data-val', val);
 
-    // 女巫每晚只能一瓶药：选定毒药（非【空】）就自动取消解药
+    // 女巫每晚只能一瓶药：选定毒药（非【空】）就自动取消解药（含 gameState.witchHealActive）
     if (groupName === 'poison' && val !== '无') {
+        gameState.witchHealActive = false;
         let hb = document.getElementById('btn-witch-heal');
         if (hb && hb.getAttribute('data-val') === '用药') {
             hb.classList.remove('selected');
@@ -2970,7 +2975,7 @@ function selectBtn(btn, groupName, val) {
         renderTrackerUI();
     }
 
-    // ===== 觉醒狼王：亲传一次狼王爪给存活狼队友（点【空】收回） =====
+    // ===== 觉醒狼王：亲传一次狼王爪给存活狼队友（点他号直换 / 点已选或【空】收回） =====
     if (groupName === 'awakenWK') {
         if (val === '无') {
             if (gameState.awakenWolfKingGranted) {
@@ -2979,7 +2984,7 @@ function selectBtn(btn, groupName, val) {
                 gameState.awakenWolfKingGrantDay = null;
                 gameState.awakenWolfKingClaws += 1;   // 把亲传出去的那次爪收回来
             }
-        } else if (gameState.awakenWolfKingClaws > 1 && !awakenWKGrantLocked()) {
+        } else if (!awakenWKGrantLocked() && (gameState.awakenWolfKingClaws > 1 || gameState.awakenWolfKingGranted != null)) {
             if (gameState.awakenWolfKingGranted !== parseInt(val)) {
                 if (gameState.awakenWolfKingGranted) gameState.awakenWolfKingClaws += 1;  // 换人：先收回
                 gameState.awakenWolfKingGranted = parseInt(val);
@@ -3048,17 +3053,25 @@ function selectBtn(btn, groupName, val) {
         recalcAutoNightDeaths();
     }
 
-    // ===== 觉醒石像鬼：选转化者（第一夜，狼阵营环状相邻） =====
+    // ===== 觉醒石像鬼：选转化者（第一夜常驻选号盘：点他号直换 / 点已选或【空】取消，跨天锁死） =====
     if (groupName === 'awakenGargoyle') {
-        if (gameState.convertedSeat != null) { renderTrackerUI(); return; }   // 已转化，锁死
-        if (val !== '无') {
+        const agLocked = gameState.convertedSeat != null
+            && gameState.awakenGargoyleConvertedDay != null
+            && gameState.day > gameState.awakenGargoyleConvertedDay;
+        if (agLocked) { renderTrackerUI(); return; }   // 已跨天固化锁死
+        if (val === '无') {
+            gameState.convertedSeat = null;
+            gameState.convertedOriginalRole = null;
+            gameState.convertedArmed = false;
+            gameState.awakenGargoyleConvertedDay = null;
+        } else {
             const target = parseInt(val);
             gameState.convertedSeat = target;
             gameState.convertedOriginalRole = roleTextOf(target);
             gameState.awakenGargoyleConvertedDay = gameState.day;   // 记录转化当天，战报只报一次
         }
-        renderTrackerUI();
         syncConvertedArmed();
+        renderTrackerUI();
     }
 
     // ===== 风声谍影：觉醒石像鬼各转一个转化者（fsGargoyle+座位号） =====
@@ -3240,9 +3253,12 @@ function toggleWitchHeal(btn) {
         btn.textContent = "已用解药(点此取消)";
         btn.setAttribute('data-val', '用药');
         gameState.witchHealActive = true;
-        // 每晚只能一瓶药：用了毒药就自动取消解药（毒药号码盘清空）
+        // 每晚只能一瓶药：用了解药就自动清空毒药号码盘及按钮高亮
         let p = document.getElementById('tracker-poison');
-        if (p) p.removeAttribute('data-val');
+        if (p) {
+            p.removeAttribute('data-val');
+            Array.from(p.getElementsByClassName('btn-num')).forEach(b => b.classList.remove('selected'));
+        }
     }
     recalcAutoNightDeaths();   // 解药会抵消狼刀，需重算倒牌名单
 }
@@ -4199,31 +4215,30 @@ function refreshHiddenWolfBox() {
 function buildHiddenWolfBody() {
     const s = gameState.hiddenWolfSeat;
     const armed = gameState.hiddenWolfAwake;
-    const othersAlive = (gameState.allWolfSeats || [])
-        .filter(x => x !== s && !gameState.deadHistory.has(x));
+    const m = gameState.hiddenWolfMimic;
+    const role = gameState.hiddenWolfMimicRole || '平民';
+    // 模仿当天保留常驻号码盘（可直接改选他人或再次点击/点【空】取消）；跨天后锁定模仿目标
+    const mimicLocked = !!(m && gameState.hiddenWolfMimicDay !== null && gameState.day > gameState.hiddenWolfMimicDay);
 
     // 带刀状态已在标题里显示（🔪 夜间带刀 / 🌫️ 无刀），不再重复一行说明
     let html = `
     <span class="action-title">👤 [${s}号 觉醒隐狼] ${armed ? '🔪 夜间带刀' : '🌫️ 无刀'}</span>`;
 
-    if (!gameState.hiddenWolfMimic) {
+    if (!mimicLocked) {
         html += `
         <div style="font-size:13px; font-weight:bold; margin-bottom:4px;">🎭 选择一名玩家进行模仿（立刻获得其身份，第二夜起获得其技能）:</div>
-        <div id="tracker-mimic" class="num-pad">${createNumPad('mimic', s)}</div>`;
-        return html;
+        <div id="tracker-mimic" class="num-pad">${createNumPadSelected('mimic', s, m)}</div>`;
+        if (!m) return html;
     }
 
-    const m = gameState.hiddenWolfMimic;
-    const role = gameState.hiddenWolfMimicRole || '平民';
     // 夜晚技能（预言家/魔镜/女巫/守卫/摄梦人/猎人）第二夜起生效；
     // 白天技能（熊/河豚/白猫）模仿当天即生效。
     const daySkill = role.includes('熊') || role.includes('河豚') || role.includes('白猫');
     const usable = daySkill || gameState.hiddenWolfMimicDay === null || gameState.day > gameState.hiddenWolfMimicDay;
 
     html += `
-    <div style="font-size:13px; margin-bottom:6px;">
+    <div style="font-size:13px; margin:6px 0 4px 0;">
         已模仿 <b>${m}号</b>，获得身份 ${autoRoleLabel(m)}
-        <button type="button" class="btn-del" style="margin-left:6px;" onclick="cancelMimic()">撤销</button>
     </div>`;
     html += usable
         ? buildMimicSkillUI(role)
@@ -4570,51 +4585,54 @@ function syncConvertedArmed() {
     }
 }
 
-// 觉醒石像鬼首夜撤回转化（防误触）：仅在转化当天可撤回，跨天后固化不可撤
+// 觉醒石像鬼首夜撤回转化（兼容函数入口；UI 已统一为直接点已选号/【空】取消）
 function undoConvert() {
     if (gameState.awakenGargoyleConvertedDay !== gameState.day) return;  // 已跨天，锁死
     gameState.convertedSeat = null;
     gameState.convertedOriginalRole = null;
     gameState.convertedArmed = false;
     gameState.awakenGargoyleConvertedDay = null;
+    let p = document.getElementById('tracker-awaken-gargoyle');
+    if (p) p.removeAttribute('data-val');
     syncConvertedArmed();
     renderTrackerUI();
 }
 
-// 风声谍影：撤回某个觉醒石像鬼的转化（仅首夜可撤）
-// ==================== 风声谍影：石像鬼多选盘（一盘点两个） ====================
+// ==================== 风声谍影：石像鬼多选盘（一盘点两个，常驻可改选，跨天锁死） ====================
 // 两个石像鬼各转一个转化者：多选盘选 2 个目标，第 1 个给座位小的石像鬼、第 2 个给座位大的。
-function createFengshengGargoylePad() {
+function createFengshengGargoylePad(locked) {
     const picks = gameState.fengshengConvertPicks || [];
     const candidates = convertedCandidates();
     let html = '';
     for (let i = 1; i <= gameState.players; i++) {
-        const dis = (!candidates.includes(i) || gameState.deadHistory.has(i) || isUntargetable(i)) ? ' disabled' : '';
+        const dis = (locked || !candidates.includes(i) || gameState.deadHistory.has(i) || isUntargetable(i)) ? ' disabled' : '';
         const sel = picks.includes(i) ? ' selected' : '';
-        html += `<button class="btn-num btn-multi${sel}" ${dis} onclick="toggleFengshengConvert(this, ${i})">${i}</button>`;
+        html += `<button class="btn-num btn-multi${sel}"${dis} onclick="toggleFengshengConvert(this, ${i})">${i}</button>`;
     }
-    html += `<button class="btn-num btn-num-empty" onclick="clearFengshengConvert()">清空</button>`;
+    html += `<button class="btn-num btn-num-empty"${locked ? ' disabled' : ''} onclick="clearFengshengConvert()">清空</button>`;
     return html;
 }
 
-// 点选 / 取消一名转化目标（最多 2 个）
+// 点选 / 取消一名转化目标（最多 2 个；满 2 个再点新号按 FIFO 自动替换最早选的目标，与舞者一致）
 function toggleFengshengConvert(btn, num) {
-    if (btn.disabled) return;
+    if (btn.disabled || gameState.day !== 1) return;
     let picks = gameState.fengshengConvertPicks || [];
     const idx = picks.indexOf(num);
     if (idx >= 0) {
-        picks.splice(idx, 1);   // 已选 -> 取消
+        picks.splice(idx, 1);   // 已选 -> 再次点击取消
     } else {
-        if (picks.length >= 2) return;   // 已满 2 个，不能再加
+        if (picks.length >= 2) {
+            picks.shift();      // 已满 2 个：FIFO 替换最早选的那个
+        }
         picks.push(num);
     }
     gameState.fengshengConvertPicks = picks;
 
     // 同步 fengshengConverted / fengshengConvertedBy：按石像鬼座位顺序映射
     applyFengshengConvertPicks();
-    renderTrackerUI();
     syncFengshengConverted();
     syncFengshengKnife();
+    renderTrackerUI();
 }
 
 // 把「已选的 2 个目标」按石像鬼座位顺序写进 fengshengConverted/By

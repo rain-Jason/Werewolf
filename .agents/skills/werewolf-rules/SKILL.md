@@ -48,7 +48,7 @@ description: >-
 - **恶灵骑士**：无面板，自动反弹（死因 `reflect`）：
   - 被毒（女巫毒 / 隐狼毒 / 幸运儿毒）→ 自身免死，下毒者出局；
   - 被查验（`tracker-seer` / `tracker-lamp` / `tracker-mirror`）→ 查验者出局（若查验者受觉醒守护 `absImmune` 则免死）。同夜被多人查/毒则多人同时反弹出局。
-- **觉醒狼王**：初始 `awakenWolfKingClaws = 2`。紧随狼刀后可亲传 1 爪给存活狼队友（`#tracker-awaken-wk`）：**选定队友后 `claws` 减为 1，同夜若要换人须先点【空】收回（恢复 `claws = 2`）再选新队友**；跨天后 `awakenWKGrantLocked()` 锁定并隐藏亲传面板。未亲传出局渲染双爪盘（`tracker-awaken-wk-shot-0/1`），已亲传渲染单爪。被毒出局自身无爪击，但**已亲传队友仍保留开枪权**。出局当天未爪击，换天 `claws` 归零。
+- **觉醒狼王**：初始 `awakenWolfKingClaws = 2`。紧随狼刀后可亲传 1 爪给存活狼队友（`#tracker-awaken-wk`）：**当天常驻盘可直接点另一队友换人、再次点击已选号或点【空】收回**；跨天后 `awakenWKGrantLocked()` 锁定并隐藏亲传面板。未亲传出局渲染双爪盘（`tracker-awaken-wk-shot-0/1`），已亲传渲染单爪。被毒出局自身无爪击，但**已亲传队友仍保留开枪权**。出局当天未爪击，换天 `claws` 归零。
 - **觉醒狼美人**：
   - **不可自刀**：狼刀盘 `createNumPad('wolf', gameState.awakenBeautySeat)` 排除她本人。
   - **隔一晚冷却**：`awakenBeautyLockedTonight()`（`day - lastDay === 1`）锁住全部号码，但保留【空】（点【空】清空 `lastDay` 可作为法官反悔口子）。锁盘不影响当晚替代结算。
@@ -63,7 +63,7 @@ description: >-
 - **觉醒守卫**：
   - **每日一次，夜/昼二选一互斥**（`awakenGuardPhase`）：夜间框排在狼刀前（1.55 段），白天框排在白狼王后（4.57 段）；一侧选号后另一侧整盘含【空】锁死；不可连续两天守同一人（`awakenGuardLastTarget`）。
   - `isAbsolutelyImmune` 在 `recalcAutoNightDeaths` 最末尾剔除（连陪葬/梦游/梦语/共舞都挡），白天允许勾选放逐框记录票型但不入 `realDeaths` / `currentDeadSet`。
-- **觉醒石像鬼**（非风声单石像鬼板）：始终在 `wolfSeats` 中参与狼刀；面板排在觉醒摄梦人之后（1.9 段），首夜从 `convertedCandidates()`（全体狼阵营环状相邻好人）中选 1 名转化者（当天可 `undoConvert()` 撤回，跨天锁死，转化者入 `deadHistory` 后面板消失）。其余狼全死前转化者保留原技能（无独立转化者面板），其余狼全死后 `syncConvertedArmed()` 并入 `wolfSeats` 带刀。
+- **觉醒石像鬼**（非风声单石像鬼板）：始终在 `wolfSeats` 中参与狼刀；面板排在觉醒摄梦人之后（1.9 段），首夜常驻候选盘 `#tracker-awaken-gargoyle` 从 `convertedCandidates()`（全体狼阵营环状相邻好人）中选 1 名转化者（**当天可点他号直换、再次点击已选号或点【空】取消，无独立撤回按钮；跨天整盘置灰锁死**，转化者入 `deadHistory` 后面板消失）。其余狼全死前转化者保留原技能（无独立转化者面板），其余狼全死后 `syncConvertedArmed()` 并入 `wolfSeats` 带刀。
 - **觉醒摄梦人**：每晚必选梦语者（禁自己、禁连梦 `awakenDreamedLast`；梦语者入 `nightImmune`）。选号后 `#awaken-dream-result` 自动按 `campOf(target) !== 'villager'` 显示「有行动」（神/狼，红）或「无行动」（民，绿）。第二夜起可切换 `toggleAwakenDreamKill()` 将梦语者「梦语出局」（`dreamword`，可被觉醒守护挡下）。
 
 ---
@@ -84,14 +84,14 @@ description: >-
 - **触发条件**：`awakenGargoyleSeats.length >= 2`（预设 `[21]` 显式 `winMode: "屠城"`）。**孤独少女、熊、白猫、河豚面板及河豚禁自投均要求 `isFengshengBoard()` 为真**。
 - **夜间面板顺序**：孤独少女 → 摄梦人 → 狼队 → 觉醒隐狼 → 预言家 → 魔镜少女 → 女巫 → 觉醒石像鬼 → 熊 → 夜晚死亡 → 白猫（+ 隐狼白猫）。
 - **双觉醒石像鬼 & 卡刀**：
-  - 合并为单盘 `#tracker-fengsheng-gargoyle`（重置按钮为 **`清空`**），最多选 2 个目标，按石像鬼座次升序映射到 `fengshengConverted` / `fengshengConvertedBy`；候选仅取**两只觉醒石像鬼**的环状相邻好人，且**允许相邻的觉醒隐狼进入候选**。首夜可 `clearFengshengConvert()` 撤回。
+  - 合并为常驻多选盘 `#tracker-fengsheng-gargoyle`（重置按钮为 **`清空`**），最多选 2 个目标（**点已选取消、满 2 人再点新号按 FIFO 自动替换最早选的目标、跨天整盘置灰锁死，无独立撤回按钮**），按石像鬼座次升序映射到 `fengshengConverted` / `fengshengConvertedBy`；候选仅取**两只觉醒石像鬼**的环状相邻好人，且**允许相邻的觉醒隐狼进入候选**。
   - `syncFengshengKnife()`：有存活石像鬼→石像鬼开刀；石像鬼全死且 `Set([hiddenWolfSeat, ...convertedSeats])` 存活仅 1 人→该孤狼开刀；≥ 2 名不见面狼并存→`wolfSeats = []`（面板红字提示「卡刀」）。
 - **熊**：`#bear-panel` 局部刷新。`bearNearestAlive(seat)` 沿环状跳过 `currentDeadSet()` 找左右最近存活者，用 `bearSeesAsWolf(x)`（隐狼模仿好人视为好人、模仿狼视为狼；转化者算狼；未转化孤独少女算民）。真熊与隐狼熊**取或**，熊死后仍输出「熊没有咆哮」，单行格式：`熊咆哮了！（存活熊：2,11 ｜ 其中2在咆哮）`。
 - **白猫**：`#white-cat-panel` 局部刷新。夜/昼出局勾选或狼刀算出的当下立即 `flipWhiteCat(seat, phase)` 置 `whiteCatPendingOut = true`（不入 `deadHistory`、`currentDeadSet` 剔除、`getDaytimeAlivePlayers` 保留投票权、`isUntargetable` 让所有技能盘置灰，但 `createDeathNumPad` **保留选中态倒牌按钮以便取消撤回**）：`phase === 'night'` 当天 `advanceDay` 放逐后 `commitWhiteCatOut()` 退场；`phase === 'day'` 次日 `advanceDay` 退场；退场后面板立即清空。
 - **孤独少女**：首夜 `#tracker-lonely-girl` 常驻可改选（禁选自己），`day !== 1` 跨天锁定。`campOf` 与查验结果**仅取决于自身是否被转化**（未转化→民/金水，被转化→狼/查杀）；个人胜负跟随暗恋对象（文案说明）。
-- **河豚**：`#pufferfish-panel` 随投票实时刷新。仅河豚（及模仿河豚的隐狼）在放逐/PK 投票行中禁投自己。有投河豚票时可 `pufferfishFlip()` 带走第一轮 + PK 轮（若河豚在 `exilePkCandidates`）全部投河豚者（写 `todayExilePicks` + `dayCause='pufferfish'`，跳过 `isUntargetable`，**不撤回河豚自身高票放逐**）；当天可 `pufferfishUnflip()` 撤回，跨天面板消失。狼刀河豚仅在当晚（`nightCause[pf] === 'knife'`）显示「被狼刀，翻牌出局（技能未发动）」，换天消失；毒/枪等其它死因直接隐藏不报翻牌。
+- **河豚**：`#pufferfish-panel` 随投票实时刷新。仅河豚（及模仿河豚的隐狼）在放逐/PK 投票行中禁投自己。有投河豚票时采用**单按钮切换态**（未翻牌点按钮调 `pufferfishFlip()` 带走第一轮 + PK 轮全部投河豚者，写 `todayExilePicks` + `dayCause='pufferfish'`，**不撤回河豚自身高票放逐**；翻牌后同一按钮变为 `.selected` 高亮 `🐡 已翻牌，带走 ...（点此取消）`，当天再点即调 `pufferfishUnflip()` 撤回，无独立撤回按钮），跨天面板消失。狼刀河豚仅在当晚（`nightCause[pf] === 'knife'`）显示「被狼刀，翻牌出局（技能未发动）」，换天消失；毒/枪等其它死因直接隐藏不报翻牌。
 - **觉醒隐狼（12 种模仿分支）**：
-  - 切换/撤销模仿调 `resetMimicState()` 清理残留，并立即局部刷新 `refreshHiddenWolfBox` / `refreshBearPanel` / `refreshHwPufferfishPanel` / `refreshHwWhiteCatPanel`。
+  - **模仿当天 `#tracker-mimic` 号码盘常驻**（点他号直换、再次点击已选号或点【空】取消，无独立「撤销」按钮），跨天后锁定模仿目标；切换/撤销调 `resetMimicState()` 清理残留，并立即局部刷新 `refreshHiddenWolfBox` / `refreshBearPanel` / `refreshHwPufferfishPanel` / `refreshHwWhiteCatPanel`。
   - 白天/被动类（`熊`、`河豚`、`白猫`）模仿**当天即生效**；夜晚主动类（`狼`、`预言家`、`魔镜少女`、`女巫`、`守卫`、`摄梦人`、`猎人`）**第二夜起生效**；`觉醒石像鬼`、`孤独少女`、`平民` 无额外技能。
   - 隐狼·河豚（`#hw-pufferfish-panel`）独立带走投隐狼者；隐狼·白猫（`#hw-white-cat-panel`）独立翻牌额外存活（注：这两个副面板本身只判 `hwIs*()`，但河豚禁自投与河豚复盘受 `isFengshengBoard()` 门控）。
 

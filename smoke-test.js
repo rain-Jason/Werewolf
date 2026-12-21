@@ -507,18 +507,22 @@ scenarios.push(['[场景10] 查验已模仿的觉醒隐狼：显示模仿后的�
   check('★ 预言家验模仿平民者=金水', d.getElementById('seer-result-val').value === '金水',
     d.getElementById('seer-result-val').value);
 
-  // 改模仿狼 -> 应查杀（模仿区已收起，先撤销才能重选）
+  // 改模仿狼 -> 模仿盘当天常驻，无需点撤销即可直接点新目标改选
   const wolfSeat = gs.allWolfSeats.find(s => s !== hw);
-  w.cancelMimic();
+  check('★ 模仿当天模仿盘常驻且无独立撤销按钮',
+    !!d.getElementById('tracker-mimic') && !d.getElementById('hidden-wolf-box').textContent.includes('撤销'));
   pickPad(d, 'tracker-mimic', wolfSeat);
   check('重新模仿狼人成功', gs.hiddenWolfMimicRole.includes('狼'), gs.hiddenWolfMimicRole);
+  pickPad(d, 'tracker-seer', '空');
   pickPad(d, 'tracker-seer', hw);
   check('★ 预言家验模仿狼者=查杀', d.getElementById('seer-result-val').value === '查杀',
     d.getElementById('seer-result-val').value);
 
-  // 未模仿且不带刀 -> 查验免疫，仍金水
-  w.cancelMimic();
+  // 再次点击当前已选中的模仿目标 -> 直接取消模仿（未模仿且不带刀 -> 查验免疫，仍金水）
+  pickPad(d, 'tracker-mimic', wolfSeat);
+  check('★ 再次点击已选目标直接取消模仿', gs.hiddenWolfMimic === null && gs.hiddenWolfMimicRole === null);
   gs.hiddenWolfAwake = false;
+  pickPad(d, 'tracker-seer', '空');
   pickPad(d, 'tracker-seer', hw);
   check('★ 未模仿且不带刀=金水(查验免疫)',
     d.getElementById('seer-result-val').value === '金水',
@@ -1590,13 +1594,16 @@ scenarios.push(['[场景24] 反弹即时倒牌 / 面板排序 / 隐狼守护 / �
     c5.d.getElementById('dream-hint').textContent.includes(dream5 + '号'));
   c5.dom.window.close();
 
-  // F) 觉醒狼王亲传：当天可点空收回，跨天后锁定隐藏
+  // F) 觉醒狼王亲传：当天可直换队友 / 点已选或【空】收回，跨天后锁定隐藏
   const c6 = await boot();
-  await useCustom(c6, 1, 4, ['觉醒狼王']);
+  await useCustom(c6, 2, 3, ['觉醒狼王']);
   const g6 = gsOf(c6);
-  const mate6 = g6.wolfSeats.find(s => s !== g6.awakenWolfKingSeat);
+  const mates6 = g6.wolfSeats.filter(s => s !== g6.awakenWolfKingSeat);
+  const mate6 = mates6[0], mate6b = mates6[1];
   pickPad(c6.d, 'tracker-awaken-wk', mate6);
-  check('★ 当天亲传生效', g6.awakenWolfKingGranted === mate6);
+  check('★ 当天亲传生效', g6.awakenWolfKingGranted === mate6 && g6.awakenWolfKingClaws === 1);
+  pickPad(c6.d, 'tracker-awaken-wk', mate6b);
+  check('★ 当天可直接点另一狼队友换人', g6.awakenWolfKingGranted === mate6b && g6.awakenWolfKingClaws === 1);
   pickPad(c6.d, 'tracker-awaken-wk', '空');
   check('★ 当天可点空收回', g6.awakenWolfKingGranted === null && g6.awakenWolfKingClaws === 2);
   pickPad(c6.d, 'tracker-awaken-wk', mate6);
@@ -3246,23 +3253,29 @@ scenarios.push(['[场景36] 觉醒石像鬼(转化者) + 觉醒摄梦人(梦语�
     'heal=' + c6.d.getElementById('btn-witch-heal').getAttribute('data-val'));
   c6.dom.window.close();
 
-  // ---- G. 觉醒石像鬼首夜撤回转化（防误触） ----
+  // ---- G. 觉醒石像鬼首夜常驻选号盘：点他号直换 / 再次点击或点【空】取消（无多余撤回按钮），跨天锁死 ----
   const c7 = await boot();
   await useCustom(c7, 1, 3, gods);
   const g7 = gsOf(c7);
   const cand7 = c7.w.eval('convertedCandidates()');
   pickPad(c7.d, 'tracker-awaken-gargoyle', cand7[0]);
-  // 撤回按钮存在（首夜当天）
-  check('★ G 首夜有撤回按钮', c7.d.getElementById('tracker-night').textContent.includes('撤回转化'));
-  // 点击撤回 -> 转化者清空，重新出现选号盘
-  c7.w.undoConvert();
-  check('★ G 撤回后转化者清空', g7.convertedSeat === null, g7.convertedSeat);
-  check('★ G 撤回后重新出现选号盘', !!c7.d.getElementById('tracker-awaken-gargoyle'));
-  // 再次转化后跨天，撤回按钮消失（固化）
+  check('★ G 首夜选完后选号盘常驻且无多余撤回按钮',
+    !!c7.d.getElementById('tracker-awaken-gargoyle')
+    && !c7.d.getElementById('tracker-night').textContent.includes('撤回转化'));
+  if (cand7.length >= 2) {
+    pickPad(c7.d, 'tracker-awaken-gargoyle', cand7[1]);
+    check('★ G 首夜可直接改选另一候选人', g7.convertedSeat === cand7[1], g7.convertedSeat);
+  }
+  // 再次点击当前已选号码 -> 直接取消转化
+  pickPad(c7.d, 'tracker-awaken-gargoyle', g7.convertedSeat);
+  check('★ G 再次点击已选号码直接取消转化', g7.convertedSeat === null, g7.convertedSeat);
+  // 再次转化后跨天，选号盘整盘置灰锁死（含【空】）
   const cand7b = c7.w.eval('convertedCandidates()');
   pickPad(c7.d, 'tracker-awaken-gargoyle', cand7b[0]);
   c7.w.advanceDay();
-  check('★ G 跨天后撤回按钮消失', !c7.d.getElementById('tracker-night').textContent.includes('撤回转化'));
+  const lockedPad7 = c7.d.getElementById('tracker-awaken-gargoyle');
+  check('★ G 跨天后选号盘整盘置灰锁死',
+    !!lockedPad7 && Array.from(lockedPad7.children).every(b => b.disabled));
   c7.dom.window.close();
 
   // ---- H. 预言家先查验、觉醒石像鬼后转化：顺序 + 金水固化 ----
@@ -3645,6 +3658,9 @@ scenarios.push(['[场景41] 风声谍影：行动框顺序 / 石像鬼合并 / �
   gargBtn(t2).click();
   check('★ 点两个目标后 fengshengConvertPicks 有2个', (gs.fengshengConvertPicks || []).length === 2,
     JSON.stringify(gs.fengshengConvertPicks));
+  check('★ 选满2人后多选盘常驻且无撤回按钮',
+    !!d.getElementById('tracker-fengsheng-gargoyle')
+    && !d.getElementById('tracker-night').textContent.includes('撤回转化'));
   check('★ 两个转化者已生成', Object.keys(gs.fengshengConverted).length === 2,
     JSON.stringify(gs.fengshengConverted));
   // 魔镜查验其中一个转化者 -> 显示真实底牌
@@ -3826,9 +3842,11 @@ scenarios.push(['[场景44] 风声谍影：河豚翻牌带走投票者 / 不能�
   check('★ 投票者死因为被河豚带走', voters.every(v => gs.dayCause && gs.dayCause[v] === 'pufferfish'), JSON.stringify(gs.dayCause));
   // 需求（撤回）：翻牌后技能框显示「已翻牌 + 撤回」，而非直接消失
   const pfPanelText = () => { const el = d.getElementById('pufferfish-panel'); return el ? el.textContent : ''; };
-  check('★ 翻牌后技能框显示已翻牌', pfPanelText().includes('已翻牌'), pfPanelText());
-  // 撤回翻牌：投票者被撤销出局，河豚恢复未翻牌
-  w.pufferfishUnflip();
+  const pfToggleBtn = () => d.querySelector('#pufferfish-panel .btn-num.selected');
+  check('★ 翻牌后为单按钮高亮开关态（含已翻牌且无独立撤回按钮）',
+    pfPanelText().includes('已翻牌') && !pfPanelText().includes('撤回翻牌') && !!pfToggleBtn(), pfPanelText());
+  // 再次点击高亮按钮：投票者被撤销出局，河豚恢复未翻牌
+  pfToggleBtn().click();
   check('★ 撤回后河豚未翻牌', gs.pufferfishFlipped === false);
   check('★ 撤回后投票者撤销出局', voters.every(v => !gs.todayExilePicks.has(v)), Array.from(gs.todayExilePicks).join(','));
   check('★ 撤回后死因清空', voters.every(v => !gs.dayCause || gs.dayCause[v] !== 'pufferfish'), JSON.stringify(gs.dayCause));
