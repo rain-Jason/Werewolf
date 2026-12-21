@@ -6,37 +6,82 @@
 //   node smoke-test.js
 // 座次为随机洗牌，每次运行都会覆盖不同排列，建议多跑几轮。
 const { JSDOM } = require('jsdom');
+const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
-const HTML = path.join(__dirname, 'index.html');
+// 一次性把 HTML 与 3 个业务脚本读入内存并预编译，省掉 160 次磁盘读取、CSS 解析和 25ms 定时器轮询
+const CLEAN_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+  .replace(/<link\b[^>]*>/gi, '')
+  .replace(/<script\b[^>]*src=[^>]*><\/script>/gi, '');
+const APP_SCRIPT = new vm.Script(
+  ['presets.js', 'tracker.js', 'assigner.js']
+    .map(f => fs.readFileSync(path.join(__dirname, f), 'utf8'))
+    .join('\n;\n'),
+  { filename: 'app-bundle.js' }
+);
+
+const ARGS = process.argv.slice(2);
+const QUIET = ARGS.includes('--quiet') || ARGS.includes('-q');
+const ROUNDS = (() => {
+  const m = ARGS.find(a => a.startsWith('--rounds='));
+  return m ? Math.max(1, parseInt(m.split('=')[1]) || 1) : 1;
+})();
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
-  if (cond) { pass++; console.log('  ✅ ' + name); }
+  if (cond) { pass++; if (!QUIET) console.log('  ✅ ' + name); }
   else { fail++; console.log('  ❌ ' + name + (extra !== undefined ? '  >> ' + extra : '')); }
 }
 
-async function boot() {
-  const dom = await JSDOM.fromFile(HTML, {
-    runScripts: 'dangerously',
-    resources: 'usable',
-    pretendToBeVisual: true
-  });
-  const w = dom.window;
-  // 轮询等待 assigner.js 的 window.onload 把预设填充进下拉框
-  await new Promise((resolve, reject) => {
-    let tries = 0;
-    const tick = () => {
-      const sel = w.document.getElementById('presetDropdown');
-      if (sel && sel.options.length > 1 && typeof w.generateRoles === 'function') return resolve();
-      if (++tries > 200) return reject(new Error('页面脚本未初始化：presets 未填充'));
-      setTimeout(tick, 25);
-    };
-    tick();
-  });
-  w.alert = (m) => console.log('    [alert] ' + m);
+// JSDOM 实例池：复用已初始化的 VM 上下文，每次租借时瞬间重置 DOM 与顶层可变状态
+const _idlePool = [];
+const _busySet = new Set();
+let _initialBodyHtml = null;
+
+function _createSlot() {
+  const realDom = new JSDOM(CLEAN_HTML, { runScripts: 'dangerously' });
+  APP_SCRIPT.runInContext(realDom.getInternalVMContext());
+  const w = realDom.window;
+  if (typeof w.onload === 'function') w.onload();
+  if (_initialBodyHtml === null) _initialBodyHtml = w.document.body.innerHTML;
+  return { realDom, w };
+}
+
+function _resetSlot(slot) {
+  const { w } = slot;
+  w.document.body.innerHTML = _initialBodyHtml;
+  w.eval('gameState = {}; voteRowSeq = 0; _syncingLover = false; _syncingAwakenBeauty = false;');
+  w.alert = (m) => { if (!QUIET) console.log('    [alert] ' + m); };
   w.confirm = () => true;
-  return { dom, w, d: w.document };
+}
+
+function _reclaimLeakedSlots() {
+  for (const slot of Array.from(_busySet)) {
+    _busySet.delete(slot);
+    _idlePool.push(slot);
+  }
+}
+
+async function boot() {
+  const slot = _idlePool.length > 0 ? _idlePool.pop() : _createSlot();
+  _resetSlot(slot);
+  _busySet.add(slot);
+  let released = false;
+  return {
+    dom: {
+      window: {
+        close() {
+          if (released) return;
+          released = true;
+          _busySet.delete(slot);
+          _idlePool.push(slot);
+        }
+      }
+    },
+    w: slot.w,
+    d: slot.w.document
+  };
 }
 
 function gsOf(ctx) { return ctx.w.eval('gameState'); }  // let 声明在脚本作用域，需 eval 取
@@ -4359,11 +4404,25 @@ scenarios.push(['[场景48] 阶段4：隐狼模仿各身份与真身份的联动
 
 // ============================================================
 (async () => {
-  for (const [title, fn] of scenarios) {
-    console.log('\n' + title);
-    try { await fn(); }
-    catch (e) { fail++; console.log('  💥 场景异常: ' + e.message); }
+  const totalT0 = Date.now();
+  let totalFail = 0;
+  for (let r = 1; r <= ROUNDS; r++) {
+    pass = 0; fail = 0;
+    const t0 = Date.now();
+    for (const [title, fn] of scenarios) {
+      if (!QUIET) console.log('\n' + title);
+      try { await fn(); }
+      catch (e) { fail++; console.log(`  💥 ${title} 场景异常: ` + e.message); }
+      finally { _reclaimLeakedSlots(); }
+    }
+    totalFail += fail;
+    const sec = ((Date.now() - t0) / 1000).toFixed(2);
+    const prefix = ROUNDS > 1 ? `[第${r}/${ROUNDS}轮] ` : '\n';
+    console.log(`${prefix}===== 冒烟结果: ${pass} 通过 / ${fail} 失败（耗时 ${sec}s，VM池 ${_idlePool.length}） =====`);
+    if (fail > 0) break;
   }
-  console.log(`\n===== 冒烟结果: ${pass} 通过 / ${fail} 失败 =====`);
-  process.exit(fail ? 1 : 0);
+  if (ROUNDS > 1) {
+    console.log(`===== ${ROUNDS}轮总耗时: ${((Date.now() - totalT0) / 1000).toFixed(2)}s =====`);
+  }
+  process.exit(totalFail ? 1 : 0);
 })();

@@ -31,7 +31,8 @@
 
 ```powershell
 $env:NODE_PATH = "C:\Users\Rain_Jason\.workbuddy\binaries\node\workspace\node_modules"
-node smoke-test.js
+node smoke-test.js --quiet              # 日常快检（单轮 ~10s，仅打印失败项与汇总）
+node smoke-test.js --rounds=3 --quiet   # 阶段收尾连跑 3 轮随机座次（总计 ~30s）
 ```
 
 - 无上述 `NODE_PATH` 时可在项目外或临时目录安装 `jsdom` 后指向其 `node_modules`（仓库不提交 `node_modules/`）。

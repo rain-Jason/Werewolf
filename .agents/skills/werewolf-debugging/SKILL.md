@@ -14,7 +14,9 @@ description: >-
 
 ```powershell
 $env:NODE_PATH = "C:\Users\Rain_Jason\.workbuddy\binaries\node\workspace\node_modules"
-node smoke-test.js
+node smoke-test.js --quiet              # 日常单轮快检（~10s，内存预编译 + 3 槽 JSDOM 池复用）
+node smoke-test.js --rounds=3 --quiet   # 核心联动改动后单进程连跑 3 轮（~30s）
+node smoke-test.js                      # 完整逐条打印全部 ✅ 明细
 ```
 
 - **规模与通过标准**：`smoke-test.js` 共 **50 个** `scenarios.push` 块（编号至 `[场景48]`，含 `[场景8b]` 及两个同名 `[场景36]`）。每次随机洗牌发牌，执行约 **898–910 条** `check()`（理论上限 912），**`fail` 必须严格为 0**。改核心联动建议串行跑 3 轮验证随机座次稳定性。
