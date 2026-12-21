@@ -4481,6 +4481,57 @@ scenarios.push(['场景 51：警长 PK 投票资格 & 夜晚胜利复盘不重�
       'matches=' + JSON.stringify(winMatches));
     ctx.dom.window.close();
   }
+
+  // ---- C. 狼自爆延迟警徽到下一天：退水后所有台下存活玩家均可投票 ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    await usePreset(ctx, '萌新预女猎'); // 9人局
+    // 第1天：1、2、3、4上警，4退水 -> 继承候选人 1、2、3；假设9号自爆出局，推迟竞选至第2天
+    d.querySelectorAll('.cb-up').forEach(cb => {
+      if ([1, 2, 3, 4].includes(parseInt(cb.value))) cb.checked = true;
+    });
+    w.onSheriffUpChange();
+    d.querySelectorAll('.cb-down').forEach(cb => {
+      if (parseInt(cb.value) === 4) cb.checked = true;
+    });
+    w.onSheriffDownChange();
+    const sel = d.getElementById('select-sheriff-winner');
+    sel.value = 'postpone';
+    w.handleSheriffResultChange('postpone');
+    d.getElementById('btn-death-day-9').click(); // 9号自爆出局
+    w.advanceDay();
+
+    // 第2天：继承 1、2、3；3号在今天退水 -> 剩下 1、2 在台上
+    check('51-9 第2天继承警上候选人 1、2、3',
+      Array.from(d.querySelectorAll('.cb-up')).map(cb => parseInt(cb.value)).join(',') === '1,2,3');
+    d.querySelectorAll('.cb-down').forEach(cb => {
+      if (parseInt(cb.value) === 3) cb.checked = true;
+    });
+    w.onSheriffDownChange();
+
+    w.addSheriffVoteRow();
+    const row = d.querySelector('#vote-sheriff-list .vote-row');
+    const targets = Array.from(row.querySelectorAll('.vote-target option')).map(o => o.value);
+    const voters = Array.from(row.querySelectorAll('.voter-cb')).map(cb => parseInt(cb.value));
+
+    check('51-10 推迟竞选日候选人仅剩未退水的 1号、2号', targets.join(',') === '1号,2号', targets.join(','));
+    check('51-11 推迟竞选日投票人含今天退水的3号与昨天退水/警下存活者 4..8号（不含台上1、2与已死9）',
+      voters.join(',') === '3,4,5,6,7,8', voters.join(','));
+
+    // 3号（今天刚退水）投给 2号 -> 2号当选警长
+    row.querySelector('.vote-target').value = '2号';
+    row.querySelectorAll('.voter-cb').forEach(cb => { if (parseInt(cb.value) === 3) cb.checked = true; });
+    w.autoCalculateSheriffWinner();
+    check('51-12 推迟竞选日今天退水的3号投票生效，2号当选警长', gsOf(ctx).sheriff === 2, 'sheriff=' + gsOf(ctx).sheriff);
+
+    w.advanceDay();
+    const log = d.getElementById('history-log').textContent;
+    check('51-13 推迟竞选日复盘竞选票型与弃票统计正确',
+      log.includes('投给 2号: 3号') && log.includes('弃票/未投: 4, 5, 6, 7, 8号'),
+      log.slice(0, 300));
+    ctx.dom.window.close();
+  }
 }]);
 
 // ============================================================

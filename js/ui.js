@@ -493,7 +493,7 @@ function renderTrackerUI(freshStart) {
 
             <div style="margin-top:15px; border-top:1px dashed #f1c40f; padding-top:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-weight:bold; font-size:14px; color:#d35400;">🗳️ 竞选投票:</span>
+                    <span style="font-weight:bold; font-size:14px; color:#d35400;">🗳️ 竞选投票:${isPostponedSheriffElection() ? ' <small style="color:#7f8c8d; font-size:12px;">（推迟竞选：退水后所有台下玩家投票）</small>' : ''}</span>
                     <button type="button" class="btn-mini-add" onclick="addSheriffVoteRow()">+ 记录得票</button>
                 </div>
                 <div id="vote-sheriff-list"></div>

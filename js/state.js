@@ -533,6 +533,7 @@ function restoreInputRegions(snap) {
         document.querySelectorAll('.cb-up').forEach(cb => { cb.checked = snap.up.includes(cb.value); });
         if (typeof onSheriffUpChange === 'function') onSheriffUpChange();
         document.querySelectorAll('.cb-down').forEach(cb => { cb.checked = snap.down.includes(cb.value); });
+        if (typeof onSheriffDownChange === 'function') onSheriffDownChange();
     }
 
     // 2) 投票行：走原有的添加函数（选项列表才跟当前存活情况一致），再回填目标与投票人

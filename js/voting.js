@@ -195,9 +195,18 @@ function getSheriffCandidates() {
     return up.filter(x => !down.includes(x));
 }
 
+function isPostponedSheriffElection() {
+    return gameState.day > 1 || !!(gameState.pendingSheriffCandidates && gameState.pendingSheriffCandidates.length > 0);
+}
+
 function getSheriffVoters() {
-    let up = Array.from(document.querySelectorAll('.cb-up:checked')).map(cb => parseInt(cb.value));
     let all = getSheriffStageAlivePlayers();
+    // 狼自爆延迟警徽到下一天：退水完成后直接由所有台下存活玩家投票（含本轮退水者）
+    if (isPostponedSheriffElection()) {
+        let candidates = getSheriffCandidates();
+        return all.filter(x => !candidates.includes(x));
+    }
+    let up = Array.from(document.querySelectorAll('.cb-up:checked')).map(cb => parseInt(cb.value));
     return all.filter(x => !up.includes(x)); 
 }
 
