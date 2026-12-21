@@ -328,7 +328,7 @@ function autoCalculateSheriffWinner() {
     if (pkTotal === 0) {
         sel.value = '';
         handleSheriffResultChange('');
-        if (status) status.innerHTML = `<span style="color:#e67e22;">⚠️ 平票：${normalTop.leaders.join('、')}号，请进行 PK 轮投票</span>`;
+        if (status) status.innerHTML = `<span style="color:#e67e22;">⚠️ 平票：${normalTop.leaders.join('、')}号，请进行 PK 轮投票（所有 PK 台下玩家投票）</span>`;
         return;
     }
     if (pkTop.leaders.length === 1) {
@@ -342,17 +342,30 @@ function autoCalculateSheriffWinner() {
     }
 }
 
+// 警长竞选 PK 轮投票人：所有 PK 台下的存活玩家（警上未进 PK 自动退水，与警下玩家一起投票）
+function getSheriffPkVoters(leaders) {
+    let list = leaders || gameState.sheriffPkCandidates || [];
+    return getSheriffStageAlivePlayers().filter(v => !list.includes(v));
+}
+
 function syncSheriffPkCandidates(leaders) {
     let label = document.getElementById('sheriff-pk-candidates-label');
     if (label) label.textContent = leaders.map(l => l + '号').join('、');
     gameState.sheriffPkCandidates = leaders.slice();
 
+    let voters = getSheriffPkVoters(leaders);
     document.querySelectorAll('#sheriff-pk-list .vote-row').forEach(row => {
         let select = row.querySelector('.vote-target');
-        if (!select) return;
-        let oldVal = select.value;
-        select.innerHTML = leaders.map(c => `<option value="${c}号">${c}号</option>`).join('');
-        if (leaders.map(c => c + '号').includes(oldVal)) select.value = oldVal;
+        if (select) {
+            let oldVal = select.value;
+            select.innerHTML = leaders.map(c => `<option value="${c}号">${c}号</option>`).join('');
+            if (leaders.map(c => c + '号').includes(oldVal)) select.value = oldVal;
+        }
+        let box = row.querySelector('.voters-box');
+        if (box) {
+            let checked = Array.from(box.querySelectorAll('input:checked')).map(cb => cb.value);
+            box.innerHTML = voters.map(v => `<label><input type="checkbox" value="${v}" class="voter-cb" ${checked.includes(String(v)) ? 'checked' : ''} onchange="autoCalculateSheriffWinner()"> ${v}</label>`).join('');
+        }
     });
 }
 
@@ -362,7 +375,7 @@ function addSheriffPkVoteRow() {
     let container = document.getElementById('sheriff-pk-list');
     if (!container) return;
 
-    let voters = getSheriffVoters();
+    let voters = getSheriffPkVoters(cands);
     let targetOptions = cands.map(c => `<option value="${c}号">${c}号</option>`).join('');
     let voterCheckboxes = voters.map(v => `<label><input type="checkbox" value="${v}" class="voter-cb" onchange="autoCalculateSheriffWinner()"> ${v}</label>`).join('');
 

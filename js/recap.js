@@ -293,7 +293,7 @@ function advanceDay() {
         let sNormalTop = topTied(sNormalTally);
         if (tallyTotal(sNormalTally) > 0 && sNormalTop.leaders.length > 1) {
             S('sheriff', `⚔️ <strong>[警长竞选平票]</strong> ${sNormalTop.leaders.join('、')}号进入PK轮<br>`);
-            S('sheriff', summarizeVotes('sheriff-pk-list', '警长竞选PK票型', getSheriffVoters()));
+            S('sheriff', summarizeVotes('sheriff-pk-list', '警长竞选PK票型', getSheriffPkVoters(sNormalTop.leaders)));
         }
 
         if (sVal === 'postpone') {
@@ -401,10 +401,12 @@ function advanceDay() {
         gameState.deathCause[d] = (gameState.dayCause && gameState.dayCause[d]) || 'exile';
     });
 
-    // 白天结算：出局入库后再判定一次胜负
-    let dayResult = evaluateGame(new Set(gameState.deadHistory));
-    if (dayResult.winner) {
-        S('dayResult', `🏆 <strong>[白天结算]</strong> <span style="color:${dayResult.winner === '好人' ? 'green' : 'red'}">${dayResult.winner}胜利</span>：${dayResult.reason}<br>`);
+    // 白天结算：若夜晚尚未分出胜负，白天出局入库后再判定一次胜负（避免夜晚已胜时复盘重复播报）
+    if (!nightResult.winner) {
+        let dayResult = evaluateGame(new Set(gameState.deadHistory));
+        if (dayResult.winner) {
+            S('dayResult', `🏆 <strong>[白天结算]</strong> <span style="color:${dayResult.winner === '好人' ? 'green' : 'red'}">${dayResult.winner}胜利</span>：${dayResult.reason}<br>`);
+        }
     }
 
     // ===== 风声谍影：河豚翻牌带走投票者（一次性，只报翻牌当天） =====

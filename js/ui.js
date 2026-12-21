@@ -500,7 +500,7 @@ function renderTrackerUI(freshStart) {
 
                 <div id="sheriff-pk-panel" class="pk-panel" style="display:none;">
                     <span class="action-title">⚔️ 警长竞选 · 平票PK轮</span>
-                    <div class="pk-hint">PK台上: <span id="sheriff-pk-candidates-label">—</span>（仅可投给PK台上的候选人）</div>
+                    <div class="pk-hint">PK台上: <span id="sheriff-pk-candidates-label">—</span>（警上未进PK自动退水，所有PK台下玩家投票，仅可投给PK台上的候选人）</div>
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span style="font-weight:bold; font-size:13px; color:#c0392b;">🗳️ PK投票:</span>
                         <button type="button" class="btn-mini-add" onclick="addSheriffPkVoteRow()">+ 记录PK得票</button>

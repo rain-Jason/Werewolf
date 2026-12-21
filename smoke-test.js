@@ -4406,6 +4406,84 @@ scenarios.push(['[场景48] 阶段4：隐狼模仿各身份与真身份的联动
 }]);
 
 // ============================================================
+// 场景 51：警长竞选 PK 投票资格 + 夜晚胜利复盘去重
+// ============================================================
+scenarios.push(['场景 51：警长 PK 投票资格 & 夜晚胜利复盘不重复', async () => {
+  // ---- A. 警长竞选平票 PK：所有 PK 台下存活玩家均可投票（警上未进 PK 自动退水） ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    await usePreset(ctx, '萌新预女猎'); // 9人局
+    // 1、2、3、4 上警，4 退水 -> 候选人 1、2、3；第一轮投票人 5..9
+    d.querySelectorAll('.cb-up').forEach(cb => {
+      if ([1, 2, 3, 4].includes(parseInt(cb.value))) cb.checked = true;
+    });
+    w.onSheriffUpChange();
+    d.querySelectorAll('.cb-down').forEach(cb => {
+      if (parseInt(cb.value) === 4) cb.checked = true;
+    });
+    w.onSheriffDownChange();
+
+    // 第一轮投票：5投1、6投2 -> 1号与2号平票进 PK（3号在警上但未进 PK）
+    w.addSheriffVoteRow();
+    w.addSheriffVoteRow();
+    const rows = d.querySelectorAll('#vote-sheriff-list .vote-row');
+    rows[0].querySelector('.vote-target').value = '1号';
+    rows[0].querySelectorAll('.voter-cb').forEach(cb => { if (parseInt(cb.value) === 5) cb.checked = true; });
+    rows[1].querySelector('.vote-target').value = '2号';
+    rows[1].querySelectorAll('.voter-cb').forEach(cb => { if (parseInt(cb.value) === 6) cb.checked = true; });
+    w.autoCalculateSheriffWinner();
+
+    check('51-1 警上平票显示 PK 面板', d.getElementById('sheriff-pk-panel').style.display === 'block');
+    w.addSheriffPkVoteRow();
+    const pkRow = d.querySelector('#sheriff-pk-list .vote-row');
+    const pkTargets = Array.from(pkRow.querySelectorAll('.vote-target option')).map(o => o.value);
+    const pkVoters = Array.from(pkRow.querySelectorAll('.voter-cb')).map(cb => parseInt(cb.value));
+
+    check('51-2 PK 候选人仅限 1号、2号', pkTargets.join(',') === '1号,2号', pkTargets.join(','));
+    check('51-3 PK 投票人包含警上未进PK的3号与已退水4号及警下5..9号',
+      pkVoters.join(',') === '3,4,5,6,7,8,9', pkVoters.join(','));
+    check('51-4 PK 台上的 1号、2号不可参与 PK 投票', !pkVoters.includes(1) && !pkVoters.includes(2));
+
+    // 3号（警上自动退水）与 4号（已退水）投给 2号 -> 2号当选警长
+    pkRow.querySelector('.vote-target').value = '2号';
+    pkRow.querySelectorAll('.voter-cb').forEach(cb => {
+      if ([3, 4].includes(parseInt(cb.value))) cb.checked = true;
+    });
+    w.autoCalculateSheriffWinner();
+    check('51-5 PK 轮由 3、4号投出 2号当选警长', gsOf(ctx).sheriff === 2, 'sheriff=' + gsOf(ctx).sheriff);
+
+    w.advanceDay();
+    const log = d.getElementById('history-log').textContent;
+    check('51-6 复盘记录警长竞选PK票型且弃票不含1、2、3、4号',
+      log.includes('[警长竞选PK票型]') && log.includes('投给 2号: 3, 4号') && log.includes('弃票/未投: 5, 6, 7, 8, 9号'),
+      log.slice(0, 300));
+    ctx.dom.window.close();
+  }
+
+  // ---- B. 夜晚达成胜利条件时，复盘仅提示一次 XX胜利 ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    await usePreset(ctx, '萌新预女猎'); // 9人屠边
+    const gs = gsOf(ctx);
+    const wolves = gs.playerMap.filter(p => w.campOf(p.seat) === 'wolf').map(p => p.seat);
+    // 让除最后一只狼外的狼提前进 deadHistory，本夜最后一只狼出局 -> 夜晚结算直接好人胜
+    wolves.slice(0, -1).forEach(s => gs.deadHistory.add(s));
+    const lastWolf = wolves[wolves.length - 1];
+    gs.tonightDeaths.add(lastWolf);
+    w.advanceDay();
+
+    const log = d.getElementById('history-log').textContent;
+    const winMatches = log.match(/(好人胜利|狼人胜利)/g) || [];
+    check('51-7 夜晚达成胜利条件时复盘有夜晚结算胜利提示', log.includes('[夜晚结算]') && log.includes('好人胜利'));
+    check('51-8 夜晚已胜利时复盘不重复输出白天结算胜利提示', winMatches.length === 1 && !log.includes('[白天结算]'),
+      'matches=' + JSON.stringify(winMatches));
+    ctx.dom.window.close();
+  }
+}]);
+
+// ============================================================
 (async () => {
   const totalT0 = Date.now();
   let totalFail = 0;
