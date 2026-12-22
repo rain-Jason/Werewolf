@@ -4535,6 +4535,84 @@ scenarios.push(['场景 51：警长 PK 投票资格 & 夜晚胜利复盘不重�
 }]);
 
 // ============================================================
+// 场景 52：风声卡刀隐狼去重 + 隐狼模仿转化者显示原身份 + 警长默认 1.5 票
+// ============================================================
+scenarios.push(['场景 52：风声卡刀去重 / 隐狼模仿显示原身份 / 警长默认 1.5 票', async () => {
+  // ---- A. 觉醒隐狼被转化时卡刀不重复计数 & 隐狼模仿转化者仍显示原身份 ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    await usePreset(ctx, '风声谍影');
+    const gs = gsOf(ctx);
+    const hw = gs.hiddenWolfSeat;
+    const bear = gs.bearSeat;
+    const ags = gs.awakenGargoyleSeats.slice();
+
+    // 先点隐狼模仿熊，再模拟双觉醒石像鬼分别转化【隐狼 + 熊】（不依赖随机座次是否相邻）
+    pickPad(d, 'tracker-mimic', bear);
+    gs.fengshengConvertPicks = [hw, bear];
+    gs.fengshengConverted = { [hw]: w.roleTextOf(hw), [bear]: w.roleTextOf(bear) };
+    gs.fengshengConvertedBy = { [ags[0]]: hw, [ags[1]]: bear };
+    w.syncFengshengConverted();
+    w.syncFengshengKnife();
+    w.renderTrackerUI();
+
+    const hwText = d.getElementById('hidden-wolf-box').textContent;
+    check('52-1 先模仿熊再转化熊，隐狼面板仍显示获得身份 熊（非转化者）',
+      hwText.includes('获得身份 熊') && !hwText.includes('获得身份 转化者'), hwText);
+
+    // 两只觉醒石像鬼全出局 -> 仅剩隐狼(已被转化)与熊(转化者)两人互不见面
+    ags.forEach(s => gs.deadHistory.add(s));
+    w.renderTrackerUI();
+    const wolfTitle1 = d.getElementById('wolf-label').parentElement.textContent;
+    const pairSorted = [hw, bear].sort((a, b) => a - b).join('、');
+    check('52-2 隐狼同时被转化时，卡刀提示去重不重复显示隐狼座号',
+      wolfTitle1.includes(`卡刀：${pairSorted}号`) && !wolfTitle1.includes(`${hw}、${hw}`), wolfTitle1);
+
+    // 熊也出局，场上只剩隐狼 1 人（虽同时在 convertedSeats 中）-> 不应卡刀，应为孤狼带刀
+    gs.deadHistory.add(bear);
+    w.renderTrackerUI();
+    const wolfTitle2 = d.getElementById('wolf-label').parentElement.textContent;
+    check('52-3 场上仅剩被转化的隐狼 1 人时，正常判定为孤狼带刀而非卡刀',
+      wolfTitle2.includes(`孤狼 ${hw}号 带刀`) && !wolfTitle2.includes('卡刀'), wolfTitle2);
+
+    ctx.dom.window.close();
+  }
+
+  // ---- B. 警长默认 1.5 票，放逐框无勾选框 ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    await usePreset(ctx, '萌新预女猎');
+    check('52-4 放逐投票框已移除 chk-sheriff-1-5 勾选框', !d.getElementById('chk-sheriff-1-5'));
+
+    // 设 1号为警长，白天放逐：1号(警长 1.5票)投 3号，2号(1票)投 4号 -> 不平票，3号直接被预选出局
+    const gs = gsOf(ctx);
+    gs.sheriff = 1;
+    w.updateBadgeBox();
+
+    w.addExileVoteRow();
+    w.addExileVoteRow();
+    const rows = d.querySelectorAll('#vote-exile-list .vote-row');
+    rows[0].querySelector('.vote-target').value = '3号';
+    rows[0].querySelectorAll('.voter-cb').forEach(cb => { if (parseInt(cb.value) === 1) cb.checked = true; });
+    rows[1].querySelector('.vote-target').value = '4号';
+    rows[1].querySelectorAll('.voter-cb').forEach(cb => { if (parseInt(cb.value) === 2) cb.checked = true; });
+    w.autoCalculateExilePk();
+
+    check('52-5 警长默认 1.5 票：1.5 vs 1 不触发放逐 PK',
+      d.getElementById('exile-pk-panel').style.display === 'none');
+    check('52-6 警长默认 1.5 票：自动预选 3号出局',
+      gs.autoExilePicks.has(3) && !gs.autoExilePicks.has(4), JSON.stringify(Array.from(gs.autoExilePicks)));
+
+    w.advanceDay();
+    const log = d.getElementById('history-log').textContent;
+    check('52-7 复盘自动注明警长 1.5 票', log.includes('警长 1号 票计 1.5 票'), log.slice(0, 300));
+    ctx.dom.window.close();
+  }
+}]);
+
+// ============================================================
 (async () => {
   const totalT0 = Date.now();
   let totalFail = 0;

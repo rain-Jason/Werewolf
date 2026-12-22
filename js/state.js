@@ -416,8 +416,7 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         // 【新增】平票PK相关状态
         sheriffPkCandidates: [],      // 警长竞选PK台上的候选人
         exilePkCandidates: [],        // 放逐投票PK台上的候选人
-        autoExilePicks: new Set(),    // 由最高票/PK自动预选的出局座位
-        sheriffWeighted: false        // 白天放逐投票时，警长票是否计 1.5 票
+        autoExilePicks: new Set()     // 由最高票/PK自动预选的出局座位
     };
 
     renderTrackerUI(true);   // 开新一局：整屏重建，不沿用上一局的选择

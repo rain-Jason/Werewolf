@@ -338,9 +338,11 @@ function advanceDay() {
         }
     }
 
-    let eWeighted = !!(gameState.sheriffWeighted && gameState.sheriff && !gameState.badgeLost);
+    let eWeighted = !!(gameState.sheriff && !gameState.badgeLost);
     S('exile', summarizeVotes('vote-exile-list', '白天放逐票型', getEligibleVoters()));
-    if (eWeighted) S('exile', `<span style="color:#7f8c8d; font-size:12px;">（警长 ${gameState.sheriff}号 票计 1.5 票）</span><br>`);
+    if (eWeighted && document.querySelectorAll('#vote-exile-list .vote-row').length > 0) {
+        S('exile', `<span style="color:#7f8c8d; font-size:12px;">（警长 ${gameState.sheriff}号 票计 1.5 票）</span><br>`);
+    }
     let eTally = tallyVotes('vote-exile-list', eWeighted);
     let eTop = topTied(eTally);
     if (tallyTotal(eTally) > 0 && eTop.leaders.length > 1) {

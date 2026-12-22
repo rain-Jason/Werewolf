@@ -638,9 +638,11 @@ function buildHiddenWolfBody() {
     const daySkill = role.includes('熊') || role.includes('河豚') || role.includes('白猫');
     const usable = daySkill || gameState.hiddenWolfMimicDay === null || gameState.day > gameState.hiddenWolfMimicDay;
 
+    // 显示模仿获得的【原身份】（直接读 hiddenWolfMimicRole，避免目标被石像鬼转化后被覆写为「转化者」）
+    const mimicRoleColor = isWolfRole(role) ? '#e74c3c' : '#27ae60';
     html += `
     <div style="font-size:13px; margin:6px 0 4px 0;">
-        已模仿 <b>${m}号</b>，获得身份 ${autoRoleLabel(m)}
+        已模仿 <b>${m}号</b>，获得身份 <b style="color:${mimicRoleColor};">${role}</b>
     </div>`;
     html += usable
         ? buildMimicSkillUI(role)

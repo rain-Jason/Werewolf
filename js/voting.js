@@ -402,12 +402,12 @@ function addSheriffPkVoteRow() {
 }
 
 function updateBadgeBox() {
-    refreshExileWeightToggle();
     let box = document.getElementById('badge-flow-box');
     if (!box) return;
 
     if (gameState.badgeLost || !gameState.sheriff) {
         box.innerHTML = '';
+        if (document.getElementById('exile-pk-panel')) autoCalculateExilePk();
         return;
     }
 
@@ -426,6 +426,7 @@ function updateBadgeBox() {
             <button type="button" style="background:#e74c3c; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer;" onclick="loseBadge()">💥 撕警徽/流失</button>
         </div>
     </div>`;
+    if (document.getElementById('exile-pk-panel')) autoCalculateExilePk();
 }
 
 function loseBadge() {
@@ -434,26 +435,6 @@ function loseBadge() {
         gameState.sheriff = null;
         updateBadgeBox();
     }
-}
-
-// 【新增】白天放逐：警长 1.5 票开关
-function refreshExileWeightToggle() {
-    let cb = document.getElementById('chk-sheriff-1-5');
-    let wrap = document.getElementById('chk-sheriff-1-5-wrap');
-    if (!cb || !wrap) return;
-    let hasSheriff = !!(gameState.sheriff && !gameState.badgeLost);
-    wrap.style.display = hasSheriff ? 'inline-flex' : 'none';
-    if (!hasSheriff) {
-        gameState.sheriffWeighted = false;
-        cb.checked = false;
-    } else {
-        cb.checked = !!gameState.sheriffWeighted;
-    }
-}
-
-function toggleSheriffWeight(cb) {
-    gameState.sheriffWeighted = cb.checked;
-    autoCalculateExilePk();
 }
 
 function addExileVoteRow() {
@@ -517,7 +498,7 @@ function autoCalculateExilePk() {
     refreshHwPufferfishPanel();     // 隐狼模仿河豚的翻牌面板随投票实时刷新
     let panel = document.getElementById('exile-pk-panel');
     if (!panel) return;
-    let weighted = !!(gameState.sheriffWeighted && gameState.sheriff && !gameState.badgeLost);
+    let weighted = !!(gameState.sheriff && !gameState.badgeLost);
     let normalTally = tallyVotes('vote-exile-list', weighted);
     let normalTop = topTied(normalTally);
     let normalTotal = tallyTotal(normalTally);

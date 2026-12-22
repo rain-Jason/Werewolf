@@ -201,7 +201,10 @@ function renderTrackerUI(freshStart) {
     if (isFengshengBoard()) {
         const aliveGargoyles = gameState.awakenGargoyleSeats.filter(s => !gameState.deadHistory.has(s));
         const convertedSeats = Object.keys(gameState.fengshengConverted || {}).map(Number);
-        const loneWolves = [gameState.hiddenWolfSeat, ...convertedSeats].filter(s => s && !gameState.deadHistory.has(s));
+        // 觉醒隐狼若同时被石像鬼转化，本质仍是同一人，必须去重，避免重复计数导致误判卡刀
+        const loneWolves = Array.from(new Set([gameState.hiddenWolfSeat, ...convertedSeats]))
+            .filter(s => s && !gameState.deadHistory.has(s))
+            .sort((a, b) => a - b);
         if (aliveGargoyles.length === 0 && loneWolves.length > 1) {
             knifeHint = `<span style="color:#c0392b; font-weight:bold;">（卡刀：${loneWolves.join('、')}号 互不见面，无法出刀）</span>`;
         } else if (aliveGargoyles.length === 0 && loneWolves.length === 1) {
@@ -587,9 +590,6 @@ function renderTrackerUI(freshStart) {
             <span class="action-title">🗳️ 第 ${gameState.day} 天：白天放逐投票</span>
             <button type="button" class="btn-mini-add" onclick="addExileVoteRow()">+ 记录得票</button>
         </div>
-        <label id="chk-sheriff-1-5-wrap" style="font-size:12px; color:#7f8c8d; align-items:center; gap:4px; margin:0 0 4px 0; display:none;">
-            <input type="checkbox" id="chk-sheriff-1-5" onchange="toggleSheriffWeight(this)"> 警长票计 1.5 票（影响平票判定）
-        </label>
         <div id="vote-exile-list"></div>
 
         <div id="exile-pk-panel" class="pk-panel" style="display:none;">
