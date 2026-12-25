@@ -135,8 +135,8 @@ function generateRoles() {
     if (drawnGroups.length > 0) {
         const summary = drawnGroups.map(dg =>
             `${dg.name}：<span class="highlight-god">${dg.god}</span>↔<span class="highlight">${dg.wolf}</span>`
-        ).join(' | ');
-        html += `<div id="drawn-groups-summary" style="box-sizing:border-box; width:0; min-width:100%; background:#f9f6fc; border:1px solid #d7bde2; border-radius:6px; padding:4px 6px; margin-bottom:6px; font-size:12px; color:#5b2c6f; text-align:center; white-space:normal; word-break:break-word;">${summary}</div>`;
+        ).join('<br>');
+        html += `<div id="drawn-groups-summary" style="box-sizing:border-box; width:0; min-width:100%; background:#f9f6fc; border:1px solid #d7bde2; border-radius:6px; padding:4px 8px; margin-bottom:6px; font-size:12px; color:#5b2c6f; line-height:1.5; text-align:left;">${summary}</div>`;
     }
     roles.forEach((r, idx) => {
         // 必须用 isWolfRole：石像鬼/恶灵骑士/假面/血月使徒/梦魇不含"狼"字，按 includes("狼") 会被染成蓝色
