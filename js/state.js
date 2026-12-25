@@ -12,7 +12,8 @@ const CAUSE_TEXT = {
     merchant: '被弹死', milk: '奶穿出局', manual: '手动记录出局',
     blast: '被白狼王自爆带走', selfBlast: '自爆出局',
     reflect: '被反弹出局', lover: '随狼美人殉情', replace: '替代出局',
-    dreamword: '梦语出局', dance: '共舞出局', pufferfish: '被河豚翻牌带走'
+    dreamword: '梦语出局', dance: '共舞出局', pufferfish: '被河豚翻牌带走',
+    hunt: '被猎魔人狩猎出局', huntBackfire: '猎魔人狩猎好人反噬出局'
 };
 // 允许连环枪：被枪带走的人若也能翻牌（猎人 / 狼王），可以继续开枪
 // 被白狼王自爆带走的人同样可以翻牌开枪
@@ -30,7 +31,8 @@ function roleTextOf(seat) {
 // 否则 campOf / 狼刀席位 / 查验结论 / 骑士决斗 / 商人弹死 都会把它误判成好人。
 function isWolfRole(r) {
     return !!r && (r.includes('狼') || r === '石像鬼' || r.includes('恶灵骑士')
-        || r === '觉醒石像鬼' || r === '转化者' || r === '假面');
+        || r === '觉醒石像鬼' || r === '转化者' || r === '假面'
+        || r === '血月使徒' || r === '梦魇');
 }
 
 // 【对外呈现的身份】觉醒隐狼模仿成功后，以被模仿的身份示人；
@@ -60,6 +62,10 @@ function checkRoleOf(seat) {
 
 // 【预言家查验结论】自动判定，无需法官手动点金水/查杀
 function seerVerdict(seat) {
+    // 传统隐狼（神狼组/单选）：无模仿技能，预言家查验恒为金水
+    if (seat === gameState.plainHiddenWolfSeat) {
+        return '金水';
+    }
     // 未模仿的觉醒隐狼：不带刀时查验免疫，永远显示金水
     if (seat === gameState.hiddenWolfSeat && !gameState.hiddenWolfMimicRole) {
         return gameState.hiddenWolfAwake ? '查杀' : '金水';
@@ -117,7 +123,7 @@ function showAutoResult(boxId, seat, prefix) {
 
 let gameState = {}; 
 
-function initTracker(playerCount, playerMap, presetWinMode) {
+function initTracker(playerCount, playerMap, presetWinMode, options) {
     document.getElementById('tracker-col').style.display = 'block';
     document.getElementById('history-log').innerHTML = ''; 
 
@@ -143,6 +149,8 @@ function initTracker(playerCount, playerMap, presetWinMode) {
 
     // 觉醒隐狼：身份独立处理，未觉醒前不计入狼刀席位
     let hiddenWolfSeat = findSeat("觉醒隐狼", true);
+    // 传统隐狼：无模仿技能，预言家查验恒为金水；未配置神狼组规则时默认孤狼带刀
+    let plainHiddenWolfSeat = findSeat("隐狼", true);
     // 假面：不入狼队、不参与夜间讨论，三普狼全出局后才带刀（同石像鬼，不计入初始狼刀席位）
     let masqueradeSeat = findSeat("假面", true);
     // 风声谍影板子：两个觉醒石像鬼（各自转化一次，最多2个转化者）
@@ -152,9 +160,21 @@ function initTracker(playerCount, playerMap, presetWinMode) {
     let pufferfishSeat = findSeat("河豚", true);
     let whiteCatSeat = findSeat("白猫", true);
     let lonelyGirlSeat = findSeat("孤独少女", true);
-    // 石像鬼不带"狼"字，用 isWolfRole 兜住；未带刀前和觉醒隐狼一样不计入狼刀席位
+    // 神狼组规则：按角色名映射到实际座位（'lone' = 永不见面孤狼带刀；'after_one_wolf_dead' = 普狼死1只后入队带刀）
+    const opts = options || {};
+    const roleJoinRules = opts.wolfJoinRules || {};
+    let wolfJoinRules = {};
+    playerMap.forEach(p => {
+        if (roleJoinRules[p.role]) wolfJoinRules[p.seat] = roleJoinRules[p.role];
+    });
+    let plainWolfSeats = playerMap.filter(p => /^狼\d+$/.test(p.role)).map(p => p.seat);
+    // 石像鬼/假面/血月使徒/梦魇不带"狼"字，用 isWolfRole 兜住；
+    // 初始不入 wolfSeats：觉醒隐狼、传统隐狼、普通石像鬼、假面，以及带神狼组特殊入队规则的大狼
     let allWolfSeats = playerMap.filter(p => isWolfRole(p.role)).map(p => p.seat);
-    let wolfSeats = allWolfSeats.filter(s => s !== hiddenWolfSeat && s !== findSeat("石像鬼", true) && s !== masqueradeSeat);
+    let wolfSeats = allWolfSeats.filter(s =>
+        s !== hiddenWolfSeat && s !== plainHiddenWolfSeat && s !== findSeat("石像鬼", true)
+        && s !== masqueradeSeat && !wolfJoinRules[s]
+    );
 
     gameState = {
         day: 1,
@@ -163,6 +183,27 @@ function initTracker(playerCount, playerMap, presetWinMode) {
         winModeOverride: presetWinMode || null,   // 预设指定的胜负模式（'屠边'/'屠城'），null=按人数默认
         wolfSeats: wolfSeats,
         allWolfSeats: allWolfSeats,
+        plainWolfSeats: plainWolfSeats,           // 普狼座位列表（供神狼组制衡规则判定「普狼死1只」）
+        wolfJoinRules: wolfJoinRules,             // { seat: 'lone' | 'after_one_wolf_dead' }
+        drawnGroups: opts.drawnGroups || [],      // 本局抽中的神狼组信息
+        plainHiddenWolfSeat: plainHiddenWolfSeat, // 传统隐狼（查验恒为金水）
+        plainHiddenWolfArmed: false,
+
+        // ===== 猎魔人（第2夜起每晚狩猎1人；免疫女巫毒药） =====
+        demonHunterSeat: findSeat("猎魔人", true),
+        demonHunterTonight: null,
+
+        // ===== 血月使徒（白天自爆封印当晚好人技能；最后1狼被放逐存活到下一白天天亮后出局） =====
+        bloodMoonSeat: findSeat("血月使徒", true),
+        bloodMoonBlastDay: null,        // 自爆发生在第几天（用于复盘/当天取消）
+        bloodMoonSealNight: null,       // 封印生效的夜晚（自爆当天+1的那个夜晚）
+        bloodMoonPendingOut: false,     // 作为最后1狼被放逐，处于额外存活阶段
+        bloodMoonOutDay: null,          // 触发额外存活的白天
+
+        // ===== 梦魇（每晚狼人前睁眼恐惧1人使其当夜技能失效，不可连恐；恐到狼则当夜狼无法刀人） =====
+        nightmareSeat: findSeat("梦魇", true),
+        nightmareTonight: null,
+        nightmareLastTarget: null,
         // 【关键】必须精确匹配：包含匹配会把「觉醒守卫」误当成「守卫」
         guardSeat: findSeat("守卫", true),
         // 【关键】必须精确匹配：板子里同时有「预言家」和「灯影预言家」时，

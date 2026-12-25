@@ -7,30 +7,35 @@ function recalcAutoNightDeaths() {
     let next = new Set();
     let cause = {};
 
-    const healed = !!gameState.witchHealActive;
-    const wolf = toSeatNum(gameState.wolfTonight), poison = gameState.poisonTonight;
-    const guard = toSeatNum(gameState.guardTonight), merchant = gameState.merchantTargetTonight;
-    const dream = gameState.dreamTonight;
+    const healed = !!gameState.witchHealActive && !isNightSkillDisabled(gameState.witchSeat);
+    const wolf = isNightmareWolfBlocked() ? null : toSeatNum(gameState.wolfTonight);
+    const poison = isNightSkillDisabled(gameState.witchSeat) ? null : gameState.poisonTonight;
+    const guard = isNightSkillDisabled(gameState.guardSeat) ? null : toSeatNum(gameState.guardTonight);
+    const merchant = isNightSkillDisabled(gameState.merchantSeat) ? null : gameState.merchantTargetTonight;
+    const dream = isNightSkillDisabled(gameState.dreamerSeat) ? null : gameState.dreamTonight;
     const hwDream = gameState.hiddenWolfDream;
     const hwKnife = gameState.hwKnifeTonight, hwPoison = gameState.hwPoisonTonight;
     const hwGuard = gameState.hwGuardTonight;
-    const luckyVal = gameState.luckyTargetTonight;
+    const luckyVal = isNightSkillDisabled(gameState.luckySeat) ? null : gameState.luckyTargetTonight;
     const luckyPoison = (gameState.luckySkill === '毒药') ? luckyVal : null;
     const luckyGuard = (gameState.luckySkill === '守护') ? luckyVal : null;
 
     // 梦游者 / 梦语者免疫一切夜间伤害；觉醒守卫的「觉醒守护」是绝对守护：不会以任何方式出局（对毒也有效）
     // 隐狼模仿摄梦人后，其梦游者（hwDream）同样免疫夜间伤害。
-    const absImmune = s => s !== null && gameState.awakenGuardUsed
+    const agDisabled = gameState.awakenGuardPhase !== 'day' && isNightSkillDisabled(gameState.awakenGuardSeat);
+    const absImmune = s => s !== null && !agDisabled && gameState.awakenGuardUsed
         && gameState.awakenGuardTarget != null && s === gameState.awakenGuardTarget;
-    const nightImmune = s => s !== null && (s === dream || s === hwDream || s === gameState.awakenDreamed || absImmune(s));
+    const adDisabled = isNightSkillDisabled(gameState.awakenDreamerSeat);
+    const nightImmune = s => s !== null && (s === dream || s === hwDream || (!adDisabled && s === gameState.awakenDreamed) || absImmune(s));
     // 【规则】所有「守护类」能力都【只挡狼刀】，挡不了女巫的毒 ——
     // 普通守卫 / 觉醒隐狼模仿的守卫 / 幸运儿拿到的守护礼物，被守者挨了毒照样出局。
     // 舞者参舞当夜共舞三人免疫狼刀（同样只挡狼刀，不挡毒）。
-    const danceImmuneList = (gameState.dancerIncluded && gameState.dancerDanceSeats) || [];
+    const danceDisabled = isNightSkillDisabled(gameState.dancerSeat);
+    const danceImmuneList = (!danceDisabled && gameState.dancerIncluded && gameState.dancerDanceSeats) || [];
     const knifeImmune = s => s !== null && (s === guard || s === hwGuard || s === luckyGuard
         || danceImmuneList.includes(s));
-    // 舞者 / 假面免疫女巫的毒药（及隐狼·毒、幸运儿·毒等一切毒药机制）
-    const poisonImmune = s => s !== null && (s === gameState.dancerSeat || s === gameState.masqueradeSeat);
+    // 舞者 / 假面 / 猎魔人免疫女巫的毒药（及隐狼·毒、幸运儿·毒等一切毒药机制）
+    const poisonImmune = s => s !== null && (s === gameState.dancerSeat || s === gameState.masqueradeSeat || s === gameState.demonHunterSeat);
     const hurt = (seat, c) => {
         if (seat === null || nightImmune(seat)) return;
         if (isUntargetable(seat)) return;   // 白猫翻牌「额外存活」期间不能被任何技能指定
@@ -150,9 +155,21 @@ function recalcAutoNightDeaths() {
         }
     }
 
+    // ===== 猎魔人（第2夜起）：狩猎狼→狼出局；狩猎好人→猎魔人自己出局 =====
+    const dhTarget = (gameState.demonHunterSeat && !gameState.deadHistory.has(gameState.demonHunterSeat)
+        && gameState.day >= 2 && !isNightSkillDisabled(gameState.demonHunterSeat))
+        ? toSeatNum(gameState.demonHunterTonight) : null;
+    if (dhTarget !== null) {
+        if (campOf(dhTarget) === 'wolf') {
+            hurt(dhTarget, 'hunt');
+        } else {
+            hurt(gameState.demonHunterSeat, 'huntBackfire');
+        }
+    }
+
     // ===== 觉醒摄梦人：第二夜起可将梦语者「梦语出局」 =====
     // 这是摄梦人的主动技能（不是夜间伤害），但会被觉醒守卫的绝对守护挡下（任何方式都不出局）。
-    if (gameState.awakenDreamed != null && gameState.awakenDreamKill) {
+    if (!adDisabled && gameState.awakenDreamed != null && gameState.awakenDreamKill) {
         next.add(gameState.awakenDreamed);
         if (!cause[gameState.awakenDreamed]) cause[gameState.awakenDreamed] = 'dreamword';
     }
@@ -160,7 +177,7 @@ function recalcAutoNightDeaths() {
     // ===== 舞者：三人共舞阵营判定（第二夜起；按面具改变后的阵营） =====
     // 三人同阵营 -> 无事发生；不同阵营 -> 人数少的一方死亡。
     // 这是舞者的主动技能，会被觉醒守卫的绝对守护挡下（排在其后）。
-    if (gameState.dancerSeat && !gameState.deadHistory.has(gameState.dancerSeat)
+    if (!danceDisabled && gameState.dancerSeat && !gameState.deadHistory.has(gameState.dancerSeat)
         && (gameState.dancerDanceSeats || []).length === 3) {
         const trio = gameState.dancerDanceSeats;
         const camps = trio.map(s => masqueradeCampOf(s));
@@ -180,7 +197,7 @@ function recalcAutoNightDeaths() {
     }
 
     // ===== 觉醒守卫：被守护者不会以任何方式出局（连陪葬 / 梦游也挡） =====
-    if (gameState.awakenGuardUsed && gameState.awakenGuardTarget != null) {
+    if (!agDisabled && gameState.awakenGuardUsed && gameState.awakenGuardTarget != null) {
         next.delete(gameState.awakenGuardTarget);
         delete cause[gameState.awakenGuardTarget];
     }
@@ -446,6 +463,10 @@ function currentDeadSet() {
     // 隐狼模仿白猫：额外存活期同样不算真正出局
     if (hwIsWhiteCat() && gameState.hiddenWolfWhiteCatPendingOut) {
         dead.delete(gameState.hiddenWolfSeat);
+    }
+    // 血月使徒作为最后1狼被放逐：额外存活至下一个白天天亮后才出局
+    if (gameState.bloodMoonSeat && gameState.bloodMoonPendingOut) {
+        dead.delete(gameState.bloodMoonSeat);
     }
     return dead;
 }

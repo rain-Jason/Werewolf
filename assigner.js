@@ -1,19 +1,42 @@
-// 页面加载，初始化预设下拉菜单
+// 页面加载，初始化预设下拉菜单与神狼组配置区
 window.onload = function() {
     const dropdown = document.getElementById('presetDropdown');
     gamePresets.forEach((preset, index) => {
         let option = document.createElement('option');
-        option.value = index; 
+        option.value = index;
         option.text = `${preset.count}人局 - (${preset.desc})`;
         dropdown.appendChild(option);
     });
+
+    const groupsBox = document.getElementById('god-wolf-groups-container');
+    if (groupsBox && typeof godWolfGroups !== 'undefined') {
+        groupsBox.innerHTML = godWolfGroups.map(g => {
+            const pairOpts = g.pairs.map((p, idx) =>
+                `<option value="${idx}">${p.god} ↔ ${p.wolf}</option>`
+            ).join('');
+            return `
+            <div class="god-wolf-group-row" style="background:#f9f6fc; border:1px solid #e8dcf5; border-radius:6px; padding:6px 8px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                    <label style="display:inline-flex; align-items:center; gap:4px; font-weight:bold; color:#6c3483; cursor:pointer; margin:0;">
+                        <input type="checkbox" class="group-cb" value="${g.id}"> ${g.name}
+                    </label>
+                    <select class="group-pair-select custom-select" data-group="${g.id}" style="font-size:12px; padding:2px 6px;">
+                        <option value="random">🎲 随机(${g.pairs.length}选1)</option>
+                        ${pairOpts}
+                    </select>
+                </div>
+                <div style="color:#7f8c8d; font-size:12px; margin-top:2px;">${g.ruleDesc}</div>
+            </div>`;
+        }).join('');
+    }
 };
 
 // 选择预设自动打勾逻辑
 function handlePresetChange() {
     const index = document.getElementById('presetDropdown').value;
-    if (index === "") return; 
-    const presetArray = gamePresets[index].roles;
+    if (index === "") return;
+    const preset = gamePresets[index];
+    const presetArray = preset.roles;
     let wolfCount = 0, villagerCount = 0;
     document.querySelectorAll('.god-cb').forEach(cb => {
         cb.checked = false;
@@ -21,6 +44,15 @@ function handlePresetChange() {
     });
     const customBox = document.getElementById('custom-roles-container');
     customBox.innerHTML = ''; customBox.style.display = 'none';
+
+    // 同步神狼组勾选（互不干扰，切回其它预设时自动取消）
+    const presetGroups = preset.groups || [];
+    document.querySelectorAll('.group-cb').forEach(cb => {
+        cb.checked = presetGroups.includes(cb.value);
+    });
+    document.querySelectorAll('.group-pair-select').forEach(sel => {
+        sel.value = 'random';
+    });
 
     // 先统计：同一个身份在板子里可能出现多次（例如"狼王摄梦人"有两个狼王）
     const counts = {};
@@ -36,7 +68,7 @@ function handlePresetChange() {
             cb.checked = true;
         } else {
             let label = document.createElement('label');
-            // 与静态身份保持同一套配色规则：狼队红 / 神职蓝（石像鬼 / 恶灵骑士不含"狼"字，需走 isWolfRole）
+            // 与静态身份保持同一套配色规则：狼队红 / 神职蓝（石像鬼 / 恶灵骑士 / 假面 / 血月使徒 / 梦魇不含"狼"字，需走 isWolfRole）
             label.className = (typeof isWolfRole === 'function' ? isWolfRole(role) : role.includes("狼")) ? "role-wolf" : "role-god";
             label.innerHTML = `<input type="checkbox" class="god-cb" value="${role}" checked> ${role}`;
             customBox.appendChild(label);
@@ -63,6 +95,32 @@ function generateRoles() {
         for (let k = 0; k < n; k++) roles.push(cb.value);
     });
 
+    // 神狼组抽取：每个勾选的组独立抽 1 对（1神 + 1狼）并附带大狼入队规则
+    let drawnGroups = [];
+    let wolfJoinRules = {};
+    if (typeof godWolfGroups !== 'undefined') {
+        document.querySelectorAll('.group-cb:checked').forEach(cb => {
+            const g = godWolfGroups.find(item => item.id === cb.value);
+            if (!g || !g.pairs.length) return;
+            const sel = document.querySelector(`.group-pair-select[data-group="${g.id}"]`);
+            let pairIdx = (sel && sel.value !== 'random') ? parseInt(sel.value) : Math.floor(Math.random() * g.pairs.length);
+            if (isNaN(pairIdx) || pairIdx < 0 || pairIdx >= g.pairs.length) {
+                pairIdx = Math.floor(Math.random() * g.pairs.length);
+            }
+            const picked = g.pairs[pairIdx];
+            roles.push(picked.god, picked.wolf);
+            wolfJoinRules[picked.wolf] = g.wolfRule;
+            drawnGroups.push({
+                id: g.id,
+                name: g.name,
+                ruleDesc: g.ruleDesc,
+                wolfRule: g.wolfRule,
+                god: picked.god,
+                wolf: picked.wolf
+            });
+        });
+    }
+
     if (roles.length === 0 || roles.length > 12) {
         alert("请设置正确的身份数量（1-12人）！"); return;
     }
@@ -74,31 +132,32 @@ function generateRoles() {
     }
 
     let html = "";
+    if (drawnGroups.length > 0) {
+        const summary = drawnGroups.map(dg =>
+            `<b>${dg.name}</b>【<span class="highlight-god">${dg.god}</span> ↔ <span class="highlight">${dg.wolf}</span>】`
+        ).join(' ｜ ');
+        html += `<div id="drawn-groups-summary" style="background:#f9f6fc; border:1px solid #d7bde2; border-radius:6px; padding:6px 8px; margin-bottom:8px; font-size:12px; color:#5b2c6f;">🎲 本局神狼组：${summary}</div>`;
+    }
     roles.forEach((r, idx) => {
-    // 必须用 isWolfRole：石像鬼改名后不含"狼"字，按 includes("狼") 会被染成蓝色
-    let col = (typeof isWolfRole === 'function' ? isWolfRole(r) : r.includes("狼"))
-        ? "highlight" : (r !== "平民" ? "highlight-god" : "");
-    html += `
-    <div class="result-item">
-        <div style="display:flex; align-items:center;">
-            <span>${idx + 1}号</span>
-            <input type="text" class="nick-input" placeholder="输入玩家昵称">
-        </div>
-        <span class="${col}">${r}</span>
-    </div>`;
-});
-    // roles.forEach((r, idx) => {
-    //     let col = r.includes("狼") ? "highlight" : (r !== "平民" ? "highlight-god" : "");
-    //     html += `<div class="result-item"><span>${idx + 1}号玩家</span><span class="${col}">${r}</span></div>`;
-    //     generatedRolesList.push(r);
-    // });
+        // 必须用 isWolfRole：石像鬼/恶灵骑士/假面/血月使徒/梦魇不含"狼"字，按 includes("狼") 会被染成蓝色
+        let col = (typeof isWolfRole === 'function' ? isWolfRole(r) : r.includes("狼"))
+            ? "highlight" : (r !== "平民" ? "highlight-god" : "");
+        html += `
+        <div class="result-item">
+            <div style="display:flex; align-items:center;">
+                <span>${idx + 1}号</span>
+                <input type="text" class="nick-input" placeholder="输入玩家昵称">
+            </div>
+            <span class="${col}">${r}</span>
+        </div>`;
+    });
     document.getElementById('result-list').innerHTML = html;
     document.getElementById('result-box').style.display = "block";
-    
+
     // 将每个座位的对象传给记事本（只调用一次，传字符串数组会导致 getSeats 抛错）
     let playerMap = roles.map((role, idx) => ({ seat: idx + 1, role: role }));
     // 从下拉框当前选中的预设读取胜负模式（风声谍影=屠城）；手动配置/未选预设时为空，走默认
     const idx = document.getElementById('presetDropdown').value;
     const presetWinMode = (idx !== "" && gamePresets[idx]) ? (gamePresets[idx].winMode || null) : null;
-    initTracker(roles.length, playerMap, presetWinMode);
+    initTracker(roles.length, playerMap, presetWinMode, { wolfJoinRules, drawnGroups });
 }

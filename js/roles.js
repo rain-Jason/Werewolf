@@ -853,8 +853,10 @@ function refreshFoolPanel() {
 
 // ==================== 石像鬼 ====================
 // 其它狼全部出局 -> 自动带刀并并入狼刀序列（与觉醒隐狼同一套机制）
+// 若石像鬼归属于神狼组（如制衡组：普狼死1只后即带刀且一直可侦查），则交由 syncGroupWolfRules() 统一管理
 function syncGargoyleArmed() {
     if (!gameState.gargoyleSeat) return;
+    if (gameState.wolfJoinRules && gameState.wolfJoinRules[gameState.gargoyleSeat]) return;
     let othersAlive = (gameState.allWolfSeats || [])
         .filter(s => s !== gameState.gargoyleSeat && !gameState.deadHistory.has(s));
     if (othersAlive.length === 0) gameState.gargoyleArmed = true;
@@ -1433,4 +1435,168 @@ function syncAwakenBeautyDay() {
             return;
         }
     } finally { _syncingAwakenBeauty = false; }
+}
+
+// ==================== 神狼组：通用狼队入队/带刀规则 ====================
+// 支持：
+//   · 'lone'（宿命交锋组）：永不与小狼见面，仅在成为全场唯一存活狼（孤狼）后带刀
+//   · 'after_one_wolf_dead'（宿命制衡组）：普狼出局 >= 1 只后并入狼队，与剩余小狼见面一起带刀
+//   · 独立手动选出的传统「隐狼」（未配规则时）：默认孤狼带刀
+function syncGroupWolfRules() {
+    const rules = gameState.wolfJoinRules || {};
+    const plainWolves = gameState.plainWolfSeats || [];
+    const deadPlainCount = plainWolves.filter(w => gameState.deadHistory.has(w)).length;
+
+    const setInWolfSeats = (seat, armed) => {
+        const inList = gameState.wolfSeats.includes(seat);
+        if (armed && !inList) {
+            gameState.wolfSeats.push(seat);
+            gameState.wolfSeats.sort((a, b) => a - b);
+        } else if (!armed && inList) {
+            gameState.wolfSeats = gameState.wolfSeats.filter(x => x !== seat);
+        }
+    };
+
+    Object.keys(rules).forEach(k => {
+        const seat = parseInt(k);
+        const rule = rules[k];
+        if (!seat) return;
+        const othersAlive = (gameState.allWolfSeats || [])
+            .filter(w => w !== seat && !gameState.deadHistory.has(w)).length;
+        let armed = false;
+        if (rule === 'after_one_wolf_dead') {
+            armed = deadPlainCount >= 1 || plainWolves.length === 0 || othersAlive === 0;
+        } else if (rule === 'lone') {
+            armed = othersAlive === 0;
+        }
+        setInWolfSeats(seat, armed);
+        if (seat === gameState.gargoyleSeat) gameState.gargoyleArmed = armed;
+        if (seat === gameState.plainHiddenWolfSeat) gameState.plainHiddenWolfArmed = armed;
+    });
+
+    // 手动勾选独立「隐狼」（未走神狼组）时，默认孤狼带刀
+    const phw = gameState.plainHiddenWolfSeat;
+    if (phw && !rules[phw]) {
+        const othersAlive = (gameState.allWolfSeats || [])
+            .filter(w => w !== phw && !gameState.deadHistory.has(w)).length;
+        gameState.plainHiddenWolfArmed = othersAlive === 0;
+        setInWolfSeats(phw, gameState.plainHiddenWolfArmed);
+    }
+}
+
+// ==================== 血月使徒 & 梦魇：技能封印 / 恐惧判定 ====================
+function isBloodMoonSealedTonight() {
+    return gameState.bloodMoonSealNight != null && gameState.day === gameState.bloodMoonSealNight;
+}
+
+function isNightmareFeared(seat) {
+    return seat != null && gameState.nightmareSeat != null
+        && !gameState.deadHistory.has(gameState.nightmareSeat)
+        && gameState.nightmareTonight === seat;
+}
+
+function isNightmareWolfBlocked() {
+    return gameState.nightmareSeat != null
+        && !gameState.deadHistory.has(gameState.nightmareSeat)
+        && gameState.nightmareTonight != null
+        && campOf(gameState.nightmareTonight) === 'wolf';
+}
+
+// 某座位当夜的技能是否被禁用（被梦魇恐惧，或血月封印当晚的好人阵营）
+function isNightSkillDisabled(seat) {
+    if (seat == null) return false;
+    if (isNightmareFeared(seat)) return true;
+    if (isBloodMoonSealedTonight() && campOf(seat) !== 'wolf') return true;
+    return false;
+}
+
+function nightSkillDisabledBanner(seat) {
+    if (isNightmareFeared(seat)) {
+        return `<div style="color:#c0392b; font-size:12px; font-weight:bold; margin-top:4px;">😱 已被梦魇恐惧，今夜技能失效</div>`;
+    }
+    if (isBloodMoonSealedTonight() && campOf(seat) !== 'wolf') {
+        return `<div style="color:#8e44ad; font-size:12px; font-weight:bold; margin-top:4px;">🌑 血月封印生效，今夜好人技能全部失效</div>`;
+    }
+    return '';
+}
+
+// ==================== 血月使徒：白天自爆 & 最后1狼放逐额外存活 ====================
+function bloodMoonBody() {
+    const s = gameState.bloodMoonSeat;
+    if (!s) return '';
+    const blastedToday = gameState.bloodMoonBlastDay === gameState.day;
+    const lockedByOtherOut = !blastedToday && (
+        gameState.deadHistory.has(s) || gameState.tonightDeaths.has(s)
+        || (gameState.todayExilePicks && gameState.todayExilePicks.has(s))
+    );
+    const extraNotice = gameState.bloodMoonPendingOut
+        ? `<div style="color:#8e44ad; font-size:12px; font-weight:bold; margin-top:6px;">🌑 作为最后一名被放逐的狼人，额外存活至下一个白天天亮后出局</div>`
+        : '';
+    return `
+    <span class="action-title">🌑 [${s}号 血月使徒] 白天自爆（封印今晚全部好人技能）:</span>
+    <div style="margin-top:4px;">
+        <button type="button" class="btn-num${blastedToday ? ' selected' : ''}" style="width:auto; padding:6px 12px;"${lockedByOtherOut ? ' disabled' : ''} onclick="toggleBloodMoonBlast()">
+            ${blastedToday ? '💥 已自爆：今晚封印全部好人技能（再次点击取消）' : '💥 发动自爆（封印今晚全部好人技能）'}
+        </button>
+    </div>
+    ${extraNotice}
+    <small style="color:#7f8c8d; font-size:12px;">自爆后直接入夜且当晚好人技能全被封印；若作为最后1狼被放逐，额外存活至下一白天天亮后出局</small>`;
+}
+
+function refreshBloodMoonBox() {
+    const box = document.getElementById('blood-moon-box');
+    if (box) box.innerHTML = bloodMoonBody();
+}
+
+function toggleBloodMoonBlast() {
+    const s = gameState.bloodMoonSeat;
+    if (!s) return;
+    if (gameState.bloodMoonBlastDay === gameState.day) {
+        gameState.bloodMoonBlastDay = null;
+        gameState.bloodMoonSealNight = null;
+        unmarkDayDeath(s);
+    } else {
+        // 自爆不是放逐，若误触发了放逐额外存活一并清除
+        if (gameState.bloodMoonPendingOut && gameState.bloodMoonOutDay === gameState.day) {
+            gameState.bloodMoonPendingOut = false;
+            gameState.bloodMoonOutDay = null;
+        }
+        gameState.bloodMoonBlastDay = gameState.day;
+        gameState.bloodMoonSealNight = gameState.day + 1;
+        markDayDeath(s, 'selfBlast');
+    }
+    refreshBloodMoonBox();
+    renderGameStatus();
+}
+
+// 判定血月使徒本日被放逐时，是否为「最后一名被放逐出局的狼人」
+function checkBloodMoonLastWolfExile(seat) {
+    const bm = gameState.bloodMoonSeat;
+    if (!bm || seat !== bm) return false;
+    // 自爆/决斗/枪击等非放逐死因不触发
+    const c = gameState.dayCause && gameState.dayCause[bm];
+    if (c && c !== 'exile') return false;
+    // 除血月使徒外，其余狼全部已出局（历史死亡 / 昨夜倒牌 / 今日已出局）
+    const othersAlive = (gameState.allWolfSeats || []).filter(w => {
+        if (w === bm) return false;
+        if (gameState.deadHistory.has(w)) return false;
+        if (gameState.tonightDeaths && gameState.tonightDeaths.has(w)) return false;
+        if (gameState.todayExilePicks && gameState.todayExilePicks.has(w) && !isAbsolutelyImmune(w)) return false;
+        return true;
+    });
+    if (othersAlive.length === 0) {
+        gameState.bloodMoonPendingOut = true;
+        gameState.bloodMoonOutDay = gameState.day;
+        refreshBloodMoonBox();
+        return true;
+    }
+    return false;
+}
+
+function cancelBloodMoonPendingIfToday() {
+    if (gameState.bloodMoonPendingOut && gameState.bloodMoonOutDay === gameState.day) {
+        gameState.bloodMoonPendingOut = false;
+        gameState.bloodMoonOutDay = null;
+        refreshBloodMoonBox();
+    }
 }

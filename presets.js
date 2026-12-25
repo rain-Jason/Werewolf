@@ -110,4 +110,36 @@ const gamePresets = [
         winMode: "屠城",
         roles: ["觉醒石像鬼", "觉醒石像鬼", "觉醒隐狼", "预言家", "魔镜少女", "熊", "女巫", "河豚", "摄梦人", "白猫", "孤独少女"]
     },
+    {
+        count: 11,
+        desc: "宿命神狼组",
+        roles: ["狼人", "狼人", "预言家", "女巫", "平民", "平民", "平民"],
+        groups: ["clash", "balance"]
+    },
+];
+
+// 神狼组配置：每组互不干扰，勾选后发牌时额外加入 1 神 + 1 狼，并附带该组大狼的狼队见面/带刀规则
+const godWolfGroups = [
+    {
+        id: "clash",
+        name: "宿命交锋组",
+        wolfRule: "lone", // 大狼永远不和小狼见面，成为孤狼后带刀
+        ruleDesc: "大狼不与小狼见面，成为孤狼后带刀",
+        pairs: [
+            { god: "骑士", wolf: "狼美人" },
+            { god: "猎人", wolf: "狼王" },
+            { god: "猎魔人", wolf: "血月使徒" }
+        ]
+    },
+    {
+        id: "balance",
+        name: "宿命制衡组",
+        wolfRule: "after_one_wolf_dead", // 普狼出局一只后，与剩余小狼见面一起带刀
+        ruleDesc: "普狼出局1只后与小狼见面带刀",
+        pairs: [
+            { god: "守卫", wolf: "隐狼" },
+            { god: "守墓人", wolf: "石像鬼" },
+            { god: "摄梦人", wolf: "梦魇" }
+        ]
+    }
 ];

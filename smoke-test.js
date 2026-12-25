@@ -4613,6 +4613,173 @@ scenarios.push(['场景 52：风声卡刀去重 / 隐狼模仿显示原身份 / 
 }]);
 
 // ============================================================
+// 场景 53：神狼组（宿命交锋/制衡）+ 隐狼 / 猎魔人 / 血月使徒 / 梦魇
+// ============================================================
+scenarios.push(['场景 53：神狼组 & 4个新角色（隐狼/猎魔人/血月使徒/梦魇）', async () => {
+  // 辅助：选择「宿命神狼组」预设并可指定两组抽签下标
+  const startGodWolfPreset = async (ctx, clashIdx, balanceIdx) => {
+    const { w, d } = ctx;
+    const dd = d.getElementById('presetDropdown');
+    const opt = Array.from(dd.options).find(o => o.text.includes('宿命神狼组'));
+    if (!opt) throw new Error('找不到预设: 宿命神狼组');
+    dd.value = opt.value;
+    w.handlePresetChange();
+    if (clashIdx != null) d.querySelector('.group-pair-select[data-group="clash"]').value = String(clashIdx);
+    if (balanceIdx != null) d.querySelector('.group-pair-select[data-group="balance"]').value = String(balanceIdx);
+    w.generateRoles();
+    await new Promise(r => setTimeout(r, 10));
+  };
+
+  // ---- A. 神狼组随机抽取 + 交锋/制衡狼队入队顺序 + 制衡石像鬼一直可侦查 ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    // 指定：交锋组[1]=猎人↔狼王，制衡组[1]=守墓人↔石像鬼
+    await startGodWolfPreset(ctx, 1, 1);
+    const gs = gsOf(ctx);
+    check('53-1 宿命神狼组发牌总人数=11', gs.players === 11, 'players=' + gs.players);
+    check('53-2 座位表显示本局神狼组抽签汇总', !!d.getElementById('drawn-groups-summary'));
+
+    const wk = gs.playerMap.find(p => p.role === '狼王').seat;
+    const garg = gs.gargoyleSeat;
+    const plains = gs.plainWolfSeats.slice();
+    check('53-3 初始仅2只普狼在狼队，交锋狼王与制衡石像鬼均不入队',
+      gs.wolfSeats.length === 2 && !gs.wolfSeats.includes(wk) && !gs.wolfSeats.includes(garg),
+      JSON.stringify(gs.wolfSeats));
+
+    // 普狼死1只 -> 制衡石像鬼入队带刀且仍可侦查；交锋狼王仍不入队
+    gs.deadHistory.add(plains[0]);
+    w.renderTrackerUI();
+    check('53-4 普狼死1只后，制衡石像鬼入队带刀，交锋狼王仍不入队',
+      gs.wolfSeats.includes(garg) && !gs.wolfSeats.includes(wk), JSON.stringify(gs.wolfSeats));
+    check('53-5 制衡石像鬼带刀后仍保留侦查面板', !!d.getElementById('tracker-gargoyle'));
+
+    // 第2只普狼也死 -> 制衡石像鬼继续带刀，交锋狼王仍不是孤狼不入队
+    gs.deadHistory.add(plains[1]);
+    w.renderTrackerUI();
+    check('53-6 两普狼全死但制衡石像鬼存活时，交锋狼王仍不带刀',
+      gs.wolfSeats.includes(garg) && !gs.wolfSeats.includes(wk), JSON.stringify(gs.wolfSeats));
+
+    // 制衡石像鬼也死 -> 交锋狼王成为全场唯一孤狼，正式入队带刀
+    gs.deadHistory.add(garg);
+    w.renderTrackerUI();
+    const aliveWolvesAfter = gs.wolfSeats.filter(s => !gs.deadHistory.has(s));
+    check('53-7 其余狼全出局后，交锋狼王成为孤狼入队带刀',
+      aliveWolvesAfter.length === 1 && aliveWolvesAfter[0] === wk, JSON.stringify(aliveWolvesAfter));
+    ctx.dom.window.close();
+  }
+
+  // ---- B. 传统隐狼：预言家查验恒为金水（含入队带刀后） ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    // 交锋组[0]=骑士↔狼美人，制衡组[0]=守卫↔隐狼
+    await startGodWolfPreset(ctx, 0, 0);
+    const gs = gsOf(ctx);
+    const phw = gs.plainHiddenWolfSeat;
+    check('53-8 隐狼入队前预言家查验为金水', w.seerVerdict(phw) === '金水');
+    gs.deadHistory.add(gs.plainWolfSeats[0]);
+    w.renderTrackerUI();
+    check('53-9 隐狼在制衡组普狼死1只后入队带刀，查验仍恒为金水',
+      gs.wolfSeats.includes(phw) && w.seerVerdict(phw) === '金水');
+    ctx.dom.window.close();
+  }
+
+  // ---- C. 猎魔人（免疫毒药 / 第2夜狩猎狼与好人） + 血月使徒（自爆封印 / 最后1狼放逐额外存活） ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    // 交锋组[2]=猎魔人↔血月使徒，制衡组[0]=守卫↔隐狼
+    await startGodWolfPreset(ctx, 2, 0);
+    const gs = gsOf(ctx);
+    const dh = gs.demonHunterSeat;
+    const bm = gs.bloodMoonSeat;
+    const wolf1 = gs.plainWolfSeats[0];
+    const good1 = gs.playerMap.find(p => w.campOf(p.seat) !== 'wolf' && p.seat !== dh && p.seat !== gs.witchSeat).seat;
+
+    check('53-10 第1夜猎魔人不可狩猎（无狩猎号码盘）', !d.getElementById('tracker-demon-hunter'));
+    // 女巫第1夜毒猎魔人 -> 猎魔人免疫毒药，不倒牌
+    pickPad(d, 'tracker-poison', dh);
+    check('53-11 猎魔人免疫女巫毒药', !gs.tonightDeaths.has(dh));
+    pickPad(d, 'tracker-poison', '空');
+
+    // 第1天白天血月使徒自爆 -> 下一夜（第2夜）所有好人技能被封印
+    w.toggleBloodMoonBlast();
+    check('53-12 血月使徒白天自爆自动标记自身出局', gs.todayExilePicks.has(bm) && gs.bloodMoonSealNight === 2);
+    w.advanceDay(); // 进入第2天（血月封印生效夜）
+    check('53-13 第2夜血月封印生效，显示封印横幅', d.getElementById('tracker-night').textContent.includes('血月封印生效'));
+    pickPad(d, 'tracker-demon-hunter', wolf1);
+    check('53-14 血月封印当晚猎魔人狩猎失效，狼不倒牌', !gs.tonightDeaths.has(wolf1));
+    ctx.dom.window.close();
+
+    // 另开一局测第2夜猎魔人正常狩猎（狩猎狼 vs 狩猎好人）
+    const ctx2 = await boot();
+    const { w: w2, d: d2 } = ctx2;
+    await startGodWolfPreset(ctx2, 2, 0);
+    const gs2 = gsOf(ctx2);
+    const dh2 = gs2.demonHunterSeat;
+    const wolf2 = gs2.plainWolfSeats[0];
+    const villager2 = gs2.playerMap.find(p => p.role === '平民').seat;
+    w2.advanceDay(); // 第2天
+    pickPad(d2, 'tracker-demon-hunter', wolf2);
+    check('53-15 第2夜猎魔人狩猎狼人 -> 狼人倒牌', gs2.tonightDeaths.has(wolf2) && gs2.nightCause[wolf2] === 'hunt');
+    pickPad(d2, 'tracker-demon-hunter', villager2);
+    check('53-16 第2夜猎魔人狩猎好人 -> 猎魔人自己反噬倒牌', gs2.tonightDeaths.has(dh2) && gs2.nightCause[dh2] === 'huntBackfire');
+    ctx2.dom.window.close();
+
+    // 另开一局测血月使徒作为最后1狼被放逐 -> 额外存活到下一个白天天亮后出局
+    const ctx3 = await boot();
+    const { w: w3, d: d3 } = ctx3;
+    await startGodWolfPreset(ctx3, 2, 0);
+    const gs3 = gsOf(ctx3);
+    const bm3 = gs3.bloodMoonSeat;
+    gs3.allWolfSeats.filter(s => s !== bm3).forEach(s => gs3.deadHistory.add(s));
+    w3.renderTrackerUI();
+    d3.getElementById('btn-death-day-' + bm3).click(); // 放逐血月使徒
+    check('53-17 血月使徒作为最后1狼被放逐触发额外存活，不立即判好人胜',
+      gs3.bloodMoonPendingOut === true && !w3.evaluateGame(w3.currentDeadSet()).winner);
+    w3.advanceDay(); // 进入下一夜：血月使徒仍存活可带刀
+    check('53-18 下一夜血月使徒仍在场且进狼队带刀', !gs3.deadHistory.has(bm3) && gs3.wolfSeats.includes(bm3));
+    w3.advanceDay(); // 空刀天亮：血月使徒天亮后正式出局 -> 好人胜
+    const log3 = d3.getElementById('history-log').textContent;
+    check('53-19 下一白天天亮后血月使徒正式出局并判好人胜',
+      gs3.deadHistory.has(bm3) && log3.includes('天亮后正式出局') && log3.includes('好人胜利'),
+      log3.slice(0, 300));
+    ctx3.dom.window.close();
+  }
+
+  // ---- D. 梦魇：恐狼禁刀 + 恐神技能失效 + 不可连恐 ----
+  {
+    const ctx = await boot();
+    const { w, d } = ctx;
+    // 交锋组[0]=骑士↔狼美人，制衡组[2]=摄梦人↔梦魇
+    await startGodWolfPreset(ctx, 0, 2);
+    const gs = gsOf(ctx);
+    const nm = gs.nightmareSeat;
+    const wolf1 = gs.plainWolfSeats[0];
+    const witch = gs.witchSeat;
+    const victim = gs.playerMap.find(p => p.role === '平民').seat;
+
+    // 第1夜：梦魇恐惧狼人 -> 今夜狼刀失效
+    pickPad(d, 'tracker-nightmare', wolf1);
+    pickPad(d, 'tracker-wolf', victim);
+    check('53-20 梦魇恐惧狼人时今夜狼刀失效', !gs.tonightDeaths.has(victim));
+    w.advanceDay(); // 进入第2天
+
+    // 第2夜：不可连恐 wolf1
+    const nmBtns = Array.from(d.querySelectorAll('#tracker-nightmare .btn-num'));
+    const disBtn = nmBtns.find(b => b.textContent === String(wolf1));
+    check('53-21 梦魇不可连续两晚恐惧同一人', disBtn && disBtn.disabled === true);
+
+    // 第2夜：梦魇恐惧女巫 -> 女巫毒药失效
+    pickPad(d, 'tracker-nightmare', witch);
+    pickPad(d, 'tracker-poison', victim);
+    check('53-22 梦魇恐惧女巫时女巫毒药失效', !gs.tonightDeaths.has(victim));
+    ctx.dom.window.close();
+  }
+}]);
+
+// ============================================================
 (async () => {
   const totalT0 = Date.now();
   let totalFail = 0;

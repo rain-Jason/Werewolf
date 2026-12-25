@@ -71,6 +71,12 @@ function toggleDeathBtn(btn, type, num) {
         else unflipHwWhiteCat();
         renderTrackerUI();
     }
+    // 血月使徒：白天被放逐且为最后1狼 -> 额外存活到下一白天天亮后
+    if (type === 'day' && gameState.bloodMoonSeat && num === gameState.bloodMoonSeat) {
+        if (btn.classList.contains('selected')) checkBloodMoonLastWolfExile(num);
+        else cancelBloodMoonPendingIfToday();
+    }
+    refreshBloodMoonBox();
     refreshDaySkillPads();   // 出局名单变化：白狼王 / 觉醒守卫 / 觉醒骑士 面板同步
     renderGameStatus();   // 勾选出局可能直接触发结算
     // 白天放逐同样要翻牌开枪，出局名单变了就得重建枪击面板
@@ -88,6 +94,11 @@ function clearDeathBtns(type) {
     } else {
         if (gameState.todayExilePicks) gameState.todayExilePicks.clear();
         if (gameState.autoExilePicks) gameState.autoExilePicks.clear();
+    }
+    // 血月使徒：清空白天出局勾选时撤销当日额外存活标记
+    if (type === 'day') {
+        cancelBloodMoonPendingIfToday();
+        refreshBloodMoonBox();
     }
     // 白猫：清空出局勾选时同步撤销翻牌（若尚未正式退场）
     if (gameState.whiteCatSeat && gameState.whiteCatPendingOut
@@ -594,7 +605,12 @@ function applyExileResult(seat) {
             flipWhiteCat(seat, 'day');
             renderTrackerUI();
         }
+        // 血月使徒：作为最后1狼被放逐 -> 额外存活至下一个白天天亮后
+        if (gameState.bloodMoonSeat && seat === gameState.bloodMoonSeat) {
+            checkBloodMoonLastWolfExile(seat);
+        }
     }
+    refreshBloodMoonBox();
     refreshFoolPanel();
     syncBeautyLoverDay();   // 放逐狼美人 -> 恋人自动勾选殉情
     syncAwakenBeautyDay();  // 放逐觉醒狼美人 -> 首次仍由被魅惑者替代出局

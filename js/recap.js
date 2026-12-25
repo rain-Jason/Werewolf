@@ -244,8 +244,40 @@ function advanceDay() {
         }
     }
 
+    // 血月封印当晚复盘记录
+    if (isBloodMoonSealedTonight()) {
+        S('bloodMoonSeal', `🌑 <strong>[血月封印]</strong> 本夜所有好人技能被封印失效<br>`);
+    }
+
+    // 梦魇恐惧复盘记录
+    if (gameState.nightmareSeat && !gameState.deadHistory.has(gameState.nightmareSeat) && gameState.nightmareTonight != null) {
+        const nmT = gameState.nightmareTonight;
+        const nmDesc = campOf(nmT) === 'wolf' ? '（恐惧到狼人，今夜狼队无法刀人）' : '（当夜技能失效）';
+        S('nightmare', `😱 <strong>[梦魇]</strong> ${gameState.nightmareSeat}号 恐惧 ${nmT}号${nmDesc}<br>`);
+    }
+
+    // 猎魔人狩猎复盘记录（第2夜起）
+    if (gameState.demonHunterSeat && !gameState.deadHistory.has(gameState.demonHunterSeat)
+        && gameState.day >= 2 && gameState.demonHunterTonight != null) {
+        const dhT = gameState.demonHunterTonight;
+        const dhRes = isNightSkillDisabled(gameState.demonHunterSeat)
+            ? '（被封印/恐惧，技能失效）'
+            : (campOf(dhT) === 'wolf' ? `（狼人 → ${dhT}号出局）` : `（好人 → 猎魔人 ${gameState.demonHunterSeat}号反噬出局）`);
+        S('demonHunter', `🏹 <strong>[猎魔人]</strong> ${gameState.demonHunterSeat}号 狩猎 ${dhT}号${dhRes}<br>`);
+    }
+
     // 夜晚结算：倒牌入库后立刻判定一次胜负
+    // 若血月使徒处于「最后1狼被放逐额外存活」阶段（前一天触发），先看这一夜狼刀是否已屠边；
+    // 若狼未胜，天亮后血月使徒正式出局，再判定好人是否获胜。
     let nightResult = evaluateGame(new Set(gameState.deadHistory));
+    if (!nightResult.winner && gameState.bloodMoonSeat && gameState.bloodMoonPendingOut
+        && gameState.bloodMoonOutDay != null && gameState.bloodMoonOutDay < gameState.day) {
+        gameState.deadHistory.add(gameState.bloodMoonSeat);
+        gameState.deathCause[gameState.bloodMoonSeat] = 'exile';
+        gameState.bloodMoonPendingOut = false;
+        S('nightDeaths', `<span style="font-size:12px; color:#8e44ad;">　└ 🌑 ${gameState.bloodMoonSeat}号 血月使徒额外存活期结束，天亮后正式出局</span><br>`);
+        nightResult = evaluateGame(new Set(gameState.deadHistory));
+    }
     if (nightResult.winner) {
         S('nightResult', `🏆 <strong>[夜晚结算]</strong> <span style="color:${nightResult.winner === '好人' ? 'green' : 'red'}">${nightResult.winner}胜利</span>：${nightResult.reason}<br>`);
     }
@@ -399,6 +431,11 @@ function advanceDay() {
             S('dayDeaths', `<span style="font-size:12px; color:#8e44ad;">　└ ${d}号 隐狼·白猫翻牌，额外存活至下次放逐投票结束后</span><br>`);
             return;
         }
+        // 血月使徒：作为最后一名被放逐出局的狼人，额外存活至下一个白天天亮后才出局
+        if (d === gameState.bloodMoonSeat && (gameState.bloodMoonPendingOut || checkBloodMoonLastWolfExile(d))) {
+            S('dayDeaths', `<span style="font-size:12px; color:#8e44ad;">　└ 🌑 ${d}号 血月使徒作为最后1狼被放逐，额外存活至下一个白天天亮后出局</span><br>`);
+            return;
+        }
         gameState.deadHistory.add(d);
         gameState.deathCause[d] = (gameState.dayCause && gameState.dayCause[d]) || 'exile';
     });
@@ -521,6 +558,10 @@ function advanceDay() {
         && gameState.whiteWolfBlastDay === gameState.day) {
         S('whiteWolf', `💥 <strong>[白狼王自爆]</strong> ${gameState.whiteWolfSeat}号 自爆带走 ${gameState.whiteWolfBlastTarget}号<br>`);
     }
+    // 血月使徒自爆：只报发动当天
+    if (gameState.bloodMoonSeat && gameState.bloodMoonBlastDay === gameState.day) {
+        S('bloodMoon', `🌑 <strong>[血月使徒自爆]</strong> ${gameState.bloodMoonSeat}号 自爆，下一夜所有好人技能被封印<br>`);
+    }
     // 觉醒骑士：一个白天可能戳好几次 —— 战报要把【每一次决斗】都汇报出来；
     // 「入夜 / 继续白天」只看最后一次戳（前面的结果会被后续操作覆盖，只作为过程记录）。
     // 【规则】戳到狼就是入夜，不管这次出局最后落在狼本人、被魅惑者、还是被盾抵消掉。
@@ -547,10 +588,10 @@ function advanceDay() {
     }
 
     // ===== 按面板从上到下的顺序把各桶拼接成完整战报 =====
-    ['merchant', 'gargoyle', 'grave', 'guard', 'dreamer', 'dancer', 'masquerade', 'agNight', 'knife',
-     'awakenWK', 'awakenBeauty', 'beauty', 'hiddenWolf', 'seer', 'witch', 'lamp', 'mirror',
+    ['bloodMoonSeal', 'nightmare', 'merchant', 'gargoyle', 'grave', 'guard', 'dreamer', 'dancer', 'masquerade', 'agNight', 'knife',
+     'awakenWK', 'awakenBeauty', 'beauty', 'hiddenWolf', 'seer', 'witch', 'demonHunter', 'lamp', 'mirror',
      'lonelyGirl', 'bear', 'awakenDreamer', 'nightDeaths', 'nightResult',
-     'custom', 'sheriff', 'knight', 'awakenKnight', 'whiteWolf', 'agDay', 'gun',
+     'custom', 'sheriff', 'knight', 'awakenKnight', 'whiteWolf', 'bloodMoon', 'agDay', 'gun',
      'badge', 'exile', 'pufferfish', 'fool', 'dayDeaths', 'dayResult']
         .forEach(k => { if (_sec[k]) logText += _sec[k]; });
 
@@ -618,6 +659,9 @@ function advanceDay() {
     gameState.masqueradeAskTarget = null;
     gameState.masqueradeAskShown = false;
     // 换天：清空所有本夜技能选择状态（gameState 单一数据源归零）
+    gameState.nightmareLastTarget = gameState.nightmareTonight;
+    gameState.nightmareTonight = null;
+    gameState.demonHunterTonight = null;
     gameState.wolfTonight = null;
     gameState.guardTonight = null;
     gameState.poisonTonight = null;

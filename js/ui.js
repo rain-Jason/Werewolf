@@ -11,6 +11,7 @@ function renderTrackerUI(freshStart) {
     syncGargoyleArmed();
     syncConvertedArmed();
     syncMasqueradeArmed();
+    syncGroupWolfRules();
     // 风声谍影：卡刀机制 + 转化者狼阵营维护
     if (isFengshengBoard()) {
         syncFengshengConverted();
@@ -18,6 +19,31 @@ function renderTrackerUI(freshStart) {
     }
 
     let html = '';
+
+    // 血月使徒自爆触发的「血月封印」提示横幅（当晚所有好人技能失效）
+    if (isBloodMoonSealedTonight()) {
+        html += `
+        <div class="action-group" style="border-left-color: #8e44ad; background:#f9f0ff;">
+            <span class="action-title" style="color:#6c3483;">🌑 [血月封印生效] 上一白天血月使徒自爆，今夜所有好人技能均被封印失效！</span>
+        </div>`;
+    }
+
+    // 梦魇：每晚在狼人之前单独睁眼，恐惧一名玩家使其当夜所有技能失效（不可连恐；恐到狼则今夜狼无法刀人）
+    if (gameState.nightmareSeat && !gameState.deadHistory.has(gameState.nightmareSeat)) {
+        const nmTarget = gameState.nightmareTonight;
+        const nmHint = nmTarget != null
+            ? (campOf(nmTarget) === 'wolf'
+                ? `<span style="color:#c0392b; font-weight:bold;">😱 恐惧了狼人 ${nmTarget}号 → 今夜狼队无法刀人</span>`
+                : `<span style="color:#8e44ad; font-weight:bold;">😱 恐惧 ${nmTarget}号（${roleTextOf(nmTarget)}）→ 今夜技能失效</span>`)
+            : '<span style="color:#7f8c8d; font-size:12px;">每晚在狼人前单独睁眼恐惧1人（不可连恐）；恐到狼则今夜无法刀人</span>';
+        html += `
+        <div class="action-group" style="border-left-color: #6c3483; background:#f8f4fc;">
+            <span class="action-title">😱 [${gameState.nightmareSeat}号 梦魇] 恐惧:</span>
+            <div id="tracker-nightmare" class="num-pad"${padAttr(nmTarget)}>${createNumPad('nightmare', null, gameState.nightmareLastTarget, nmTarget)}</div>
+            <div id="nightmare-result-box" style="margin-top:6px; font-size:13px;">${nmHint}</div>
+            <small style="color:#e74c3c; font-size:12px; display:${gameState.nightmareLastTarget ? 'block' : 'none'}">* ${gameState.nightmareLastTarget}号不可连恐</small>
+        </div>`;
+    }
 
     // ================= 0. 奇迹商人：赐予礼物（夜间先手） =================
     if (gameState.merchantSeat && !gameState.deadHistory.has(gameState.merchantSeat)) {
@@ -78,6 +104,7 @@ function renderTrackerUI(freshStart) {
         <div class="action-group" style="border-left-color: #2ecc71;">
             <span class="action-title">🛡️ [${gameState.guardSeat}号 守卫] 守护:</span>
             <div id="tracker-guard" class="num-pad"${padAttr(gameState.guardTonight)}>${createNumPad('guard', gameState.lastGuarded, null, gameState.guardTonight)}</div>
+            ${nightSkillDisabledBanner(gameState.guardSeat)}
             <small style="color:#e74c3c; font-size:12px; display:${gameState.lastGuarded ? 'block' : 'none'}">* ${gameState.lastGuarded}号不可连守</small>
         </div>`;
     }
@@ -211,6 +238,9 @@ function renderTrackerUI(freshStart) {
             knifeHint = `<span style="color:#e67e22; font-weight:bold;">（孤狼 ${loneWolves[0]}号 带刀）</span>`;
         }
     }
+    if (isNightmareWolfBlocked()) {
+        knifeHint += `<span style="color:#c0392b; font-weight:bold;">（😱 梦魇恐惧了狼人，今夜无法刀人）</span>`;
+    }
     html += `
         <div class="action-group" style="border-left-color: #e74c3c;">
             <span class="action-title">🐺 <span id="wolf-label">${wolfLabel}</span> 刀人:${knifeHint}</span>
@@ -300,6 +330,7 @@ function renderTrackerUI(freshStart) {
         <div class="action-group" style="border-left-color: #3498db;">
             <span class="action-title">👁️ [${gameState.seerSeat}号 预言家] 查验:</span>
             <div id="tracker-seer" class="num-pad"${padAttr(gameState.seerTonight)}>${createNumPad('seer', null, gameState.lastSeerChecked, gameState.seerTonight)}</div>
+            ${nightSkillDisabledBanner(gameState.seerSeat)}
             <div id="seer-result-box" style="margin-top:8px; font-size:14px;">${seerResult}</div>
             <input type="hidden" id="seer-result-val" value="${frozenV || ''}">
             <small style="color:#e74c3c; font-size:12px; display:${showSeat != null ? 'block' : 'none'}">* ${showSeat}号不可连验</small>
@@ -365,6 +396,7 @@ function renderTrackerUI(freshStart) {
                 <span>毒药:</span>
                 ${poisonUI}
             </div>
+            ${nightSkillDisabledBanner(gameState.witchSeat)}
             <div id="milk-warn" style="font-size:12px; margin-top:6px;"></div>
         </div>`;
     }
@@ -452,6 +484,27 @@ function renderTrackerUI(freshStart) {
     // 用独立容器 bear-panel 承载，便于隐狼模仿熊后局部刷新（避免整页 renderTrackerUI 触发 recalc 递归）。
     // 格式一行：熊咆哮了！（存活熊：2,11 ｜ 其中2在咆哮） / 熊没有咆哮（存活熊：无）
     html += `<div id="bear-panel"></div>`;
+
+    // ================= 1.9 猎魔人（第2夜起每晚狩猎1人；免疫女巫毒药） =================
+    if (gameState.demonHunterSeat && !gameState.deadHistory.has(gameState.demonHunterSeat)) {
+        const dhSeat = gameState.demonHunterSeat;
+        const dhCanAct = gameState.day >= 2;
+        const dhTarget = dhCanAct ? gameState.demonHunterTonight : null;
+        const dhResHtml = !dhCanAct
+            ? '<span style="color:#7f8c8d; font-size:12px;">首夜不可狩猎，第 2 夜起每晚可狩猎 1 人（免疫女巫毒药）</span>'
+            : (dhTarget != null
+                ? (campOf(dhTarget) === 'wolf'
+                    ? `<span style="color:#27ae60; font-weight:bold;">🏹 狩猎 ${dhTarget}号（狼人）→ 次日 ${dhTarget}号出局</span>`
+                    : `<span style="color:#c0392b; font-weight:bold;">🏹 狩猎 ${dhTarget}号（好人）→ 次日猎魔人 ${dhSeat}号反噬出局</span>`)
+                : '<span style="color:#7f8c8d; font-size:12px;">狩猎狼人→对方出局；狩猎好人→自己出局；免疫女巫毒药</span>');
+        html += `
+        <div class="action-group" style="border-left-color: #2980b9; background:#f2f7fd;">
+            <span class="action-title">🏹 [${dhSeat}号 猎魔人] 狩猎${dhCanAct ? '' : '（第2夜起开启）'}:</span>
+            ${dhCanAct ? `<div id="tracker-demon-hunter" class="num-pad"${padAttr(dhTarget)}>${createNumPad('demonHunter', dhSeat, null, dhTarget)}</div>` : ''}
+            ${nightSkillDisabledBanner(dhSeat)}
+            <div id="demon-hunter-result-box" style="margin-top:6px; font-size:13px;">${dhResHtml}</div>
+        </div>`;
+    }
 
     // ================= 2. 夜晚死亡框 =================
     html += `
@@ -560,6 +613,14 @@ function renderTrackerUI(freshStart) {
         html += `
         <div class="action-group" style="border-left-color: #e74c3c; background:#fff5f5; margin-top:15px;">
             <div id="white-wolf-box">${whiteWolfBody()}</div>
+        </div>`;
+    }
+
+    // ================= 4.565 血月使徒：白天自爆封印今晚好人技能 =================
+    if (gameState.bloodMoonSeat && !gameState.deadHistory.has(gameState.bloodMoonSeat)) {
+        html += `
+        <div class="action-group" style="border-left-color: #8e44ad; background:#fbf5ff; margin-top:15px;">
+            <div id="blood-moon-box">${bloodMoonBody()}</div>
         </div>`;
     }
 
@@ -1044,10 +1105,32 @@ function selectBtn(btn, groupName, val) {
         recalcAutoNightDeaths();
     }
 
+    if (groupName === 'nightmare') {
+        gameState.nightmareTonight = toSeatNum(val);
+        renderTrackerUI();
+        return;
+    }
+    if (groupName === 'demonHunter') {
+        gameState.demonHunterTonight = toSeatNum(val);
+        let box = document.getElementById('demon-hunter-result-box');
+        if (box) {
+            const t = gameState.demonHunterTonight;
+            if (t == null) {
+                box.innerHTML = '<span style="color:#7f8c8d; font-size:12px;">狩猎狼人→对方出局；狩猎好人→自己出局；免疫女巫毒药</span>';
+            } else if (campOf(t) === 'wolf') {
+                box.innerHTML = `<span style="color:#27ae60; font-weight:bold;">🏹 狩猎 ${t}号（狼人）→ 次日 ${t}号出局</span>`;
+            } else {
+                box.innerHTML = `<span style="color:#c0392b; font-weight:bold;">🏹 狩猎 ${t}号（好人）→ 次日猎魔人 ${gameState.demonHunterSeat}号反噬出局</span>`;
+            }
+        }
+        recalcAutoNightDeaths();
+        return;
+    }
+
     // 狼刀 / 守卫 / 毒药 / 摄梦人 / 隐狼刀毒 / 幸运儿礼物 任一变化 -> 重算本夜倒牌名单
     // 查验类（预言家 / 灯影 / 魔镜）也要重算：验到恶灵骑士会立刻反弹倒牌
     if (['wolf', 'guard', 'poison', 'dreamer', 'hwKnife', 'hwPoison', 'lucky',
-        'seer', 'lamp', 'mirror', 'hwGuard', 'hwSeer', 'awakenDream'].includes(groupName)) {
+        'seer', 'lamp', 'mirror', 'hwGuard', 'hwSeer', 'awakenDream', 'demonHunter'].includes(groupName)) {
         recalcAutoNightDeaths();
     }
 
