@@ -122,9 +122,9 @@ const gamePresets = [
 const godWolfGroups = [
     {
         id: "clash",
-        name: "宿命交锋组",
+        name: "交锋组",
         wolfRule: "lone", // 大狼永远不和小狼见面，成为孤狼后带刀
-        ruleDesc: "大狼不与小狼见面，成为孤狼后带刀",
+        ruleDesc: "孤狼后带刀",
         pairs: [
             { god: "骑士", wolf: "狼美人" },
             { god: "猎人", wolf: "狼王" },
@@ -133,9 +133,9 @@ const godWolfGroups = [
     },
     {
         id: "balance",
-        name: "宿命制衡组",
+        name: "制衡组",
         wolfRule: "after_one_wolf_dead", // 普狼出局一只后，与剩余小狼见面一起带刀
-        ruleDesc: "普狼出局1只后与小狼见面带刀",
+        ruleDesc: "死1普狼见面",
         pairs: [
             { god: "守卫", wolf: "隐狼" },
             { god: "守墓人", wolf: "石像鬼" },

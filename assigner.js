@@ -15,17 +15,17 @@ window.onload = function() {
                 `<option value="${idx}">${p.god} ↔ ${p.wolf}</option>`
             ).join('');
             return `
-            <div class="god-wolf-group-row" style="background:#f9f6fc; border:1px solid #e8dcf5; border-radius:6px; padding:6px 8px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <div class="god-wolf-group-row" style="background:#f9f6fc; border:1px solid #e8dcf5; border-radius:6px; padding:5px 8px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <div style="display:flex; align-items:center; gap:6px; min-width:0; white-space:nowrap;">
                     <label style="display:inline-flex; align-items:center; gap:4px; font-weight:bold; color:#6c3483; cursor:pointer; margin:0;">
                         <input type="checkbox" class="group-cb" value="${g.id}"> ${g.name}
                     </label>
-                    <select class="group-pair-select custom-select" data-group="${g.id}" style="font-size:12px; padding:2px 6px;">
-                        <option value="random">🎲 随机(${g.pairs.length}选1)</option>
-                        ${pairOpts}
-                    </select>
+                    <span style="color:#7f8c8d; font-size:12px;">${g.ruleDesc}</span>
                 </div>
-                <div style="color:#7f8c8d; font-size:12px; margin-top:2px;">${g.ruleDesc}</div>
+                <select class="group-pair-select custom-select" data-group="${g.id}" style="font-size:12px; padding:2px 6px; flex-shrink:0;">
+                    <option value="random">🎲 随机</option>
+                    ${pairOpts}
+                </select>
             </div>`;
         }).join('');
     }
@@ -134,9 +134,9 @@ function generateRoles() {
     let html = "";
     if (drawnGroups.length > 0) {
         const summary = drawnGroups.map(dg =>
-            `<b>${dg.name}</b>【<span class="highlight-god">${dg.god}</span> ↔ <span class="highlight">${dg.wolf}</span>】`
-        ).join(' ｜ ');
-        html += `<div id="drawn-groups-summary" style="background:#f9f6fc; border:1px solid #d7bde2; border-radius:6px; padding:6px 8px; margin-bottom:8px; font-size:12px; color:#5b2c6f;">🎲 本局神狼组：${summary}</div>`;
+            `${dg.name}：<span class="highlight-god">${dg.god}</span>↔<span class="highlight">${dg.wolf}</span>`
+        ).join(' | ');
+        html += `<div id="drawn-groups-summary" style="box-sizing:border-box; width:0; min-width:100%; background:#f9f6fc; border:1px solid #d7bde2; border-radius:6px; padding:4px 6px; margin-bottom:6px; font-size:12px; color:#5b2c6f; text-align:center; white-space:normal; word-break:break-word;">${summary}</div>`;
     }
     roles.forEach((r, idx) => {
         // 必须用 isWolfRole：石像鬼/恶灵骑士/假面/血月使徒/梦魇不含"狼"字，按 includes("狼") 会被染成蓝色
