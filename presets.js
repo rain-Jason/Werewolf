@@ -114,23 +114,12 @@ const gamePresets = [
         count: 11,
         desc: "宿命神狼组",
         roles: ["狼人", "狼人", "预言家", "女巫", "平民", "平民", "平民"],
-        groups: ["clash", "balance"]
+        groups: ["balance", "clash"]
     },
 ];
 
 // 神狼组配置：每组互不干扰，勾选后发牌时额外加入 1 神 + 1 狼，并附带该组大狼的狼队见面/带刀规则
 const godWolfGroups = [
-    {
-        id: "clash",
-        name: "交锋组",
-        wolfRule: "lone", // 大狼永远不和小狼见面，成为孤狼后带刀
-        ruleDesc: "孤狼后带刀",
-        pairs: [
-            { god: "骑士", wolf: "狼美人" },
-            { god: "猎人", wolf: "狼王" },
-            { god: "猎魔人", wolf: "血月使徒" }
-        ]
-    },
     {
         id: "balance",
         name: "制衡组",
@@ -140,6 +129,17 @@ const godWolfGroups = [
             { god: "守卫", wolf: "隐狼" },
             { god: "守墓人", wolf: "石像鬼" },
             { god: "摄梦人", wolf: "梦魇" }
+        ]
+    },
+    {
+        id: "clash",
+        name: "交锋组",
+        wolfRule: "lone", // 大狼永远不和小狼见面，成为孤狼后带刀
+        ruleDesc: "孤狼后带刀",
+        pairs: [
+            { god: "骑士", wolf: "狼美人" },
+            { god: "猎人", wolf: "狼王" },
+            { god: "猎魔人", wolf: "血月使徒" }
         ]
     }
 ];
